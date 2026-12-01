@@ -106,13 +106,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .toggle input{margin-top:3px;accent-color:var(--accent);flex:none}
 .cmp-donuts{display:grid;grid-template-columns:1fr 1fr;gap:8px;justify-items:center;max-width:480px;width:100%;margin:0 auto}
 .cmp-donuts > div{display:flex;gap:10px}
-hr.sep{border:0;border-top:1px solid var(--line);margin:8px 0;width:100%}
-.seg{display:inline-flex;background:var(--soft);border-radius:8px;padding:3px;gap:2px}
-.segbtn{font:inherit;font-size:.8rem;border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:6px;cursor:pointer}
-.segbtn[aria-pressed="true"]{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0 / .08)}
-.segbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#rowBox svg .hit{cursor:pointer;outline:none}
-#rowBox svg .hit:focus-visible{stroke:var(--accent);stroke-width:2}
+.chartbox svg .hit{cursor:pointer;outline:none}
+.chartbox svg .hit:focus-visible{stroke:var(--accent);stroke-width:2}
 .detail{font-variant-numeric:tabular-nums;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 14px;font-size:.85rem;background:var(--soft);border-radius:8px;padding:10px 12px}
 .detail b{font-weight:600}
 @media (max-width:560px){
@@ -204,16 +199,6 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:8px 0;width:100%}
     <div class="chartbox" id="cmpBox"></div>
     <div class="cmp-donuts" id="cmpDonuts"></div>
     <div class="tablewrap" id="cmpTable"></div>
-    <hr class="sep">
-    <div class="row" style="justify-content:space-between">
-      <div><h2 id="rowTitle">Sylinder per år</h2><p class="sub">Trykk på en sylinder for å se tallene.</p></div>
-      <div class="seg" role="group" aria-label="Hvilke år som vises">
-        <button class="segbtn" id="modeSel" aria-pressed="true">Utvalgte år</button>
-        <button class="segbtn" id="modeAll" aria-pressed="false">Alle år</button>
-      </div>
-    </div>
-    <div class="chartbox" id="rowBox"></div>
-    <div id="rowDetail"></div>
   </section>
 
   <!-- TIDSLINJE -->
@@ -337,7 +322,7 @@ function sampleData(){
 
 // ---------- state ----------
 const thisYear = new Date().getFullYear();
-const S = { baseRows: [], events: [], simOn: true, evShort: {}, inclBolig: false, tlSel: null, rows: [], age: null, birth: null, convAge: null, view: "overview", sample: true, pa: PENSION_AGE, rowSel: null, rowMode: "sel" };
+const S = { baseRows: [], events: [], simOn: true, evShort: {}, inclBolig: false, tlSel: null, rows: [], age: null, birth: null, convAge: null, view: "overview", sample: true, pa: PENSION_AGE };
 const rowAt = a => S.rows.find(r => r.age === a);
 
 function setData(raw, name, isSample){
@@ -348,7 +333,7 @@ function setData(raw, name, isSample){
   S.baseRows = res.rows; S.events = []; S.sample = isSample; recompute();
   S.age = S.rows[0].age;
   S.birth = thisYear - S.rows[0].age;
-  S.convAge = S.age;
+  S.convAge = S.pa;   // conversion starts when payouts start
   $("srcBadge").textContent = isSample ? "Eksempeldata" : "Din fil";
   $("srcBadge").className = isSample ? "badge" : "badge ok";
   $("srcName").textContent = isSample ? "Oppdiktede tall, kun for å vise verktøyet" : name;
@@ -417,8 +402,8 @@ const drop = $("drop");
 ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => readFile(e.dataTransfer.files[0]));
-$("age").onchange = e => { S.age = +e.target.value; S.convAge = S.age; renderAll(); };
-$("pa").onchange = e => { const v = Math.round(+e.target.value); if (v >= 55 && v <= 80) { S.pa = v; S.rowSel = null; renderAll(); } else e.target.value = S.pa; };
+$("age").onchange = e => { S.age = +e.target.value; renderAll(); };
+$("pa").onchange = e => { const v = Math.round(+e.target.value); if (v >= 55 && v <= 80) { S.pa = v; S.convAge = v; renderAll(); } else e.target.value = S.pa; };
 $("birth").onchange = e => { const v = Math.round(+e.target.value); if (v > 1900 && v < 2100) { S.birth = v; renderAll(); } };
 
 // tabs
@@ -427,6 +412,7 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
   document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== "v-" + S.view);
   renderAll();
+  if (S.view === "timeline") renderTimeline(true);   // build the cylinders each time the tab opens
 });
 
 // ---------- svg helper ----------
@@ -573,7 +559,6 @@ function legendHTML(){
 function renderGrowth(){
   $("cylLegend").innerHTML = legendHTML();
   renderCompare();
-  renderRow();
 }
 
 function renderCompare(){
@@ -673,25 +658,7 @@ function detailHTML(age){
     <span><b>Netto ${mill(assets - debt)} mill</b></span></div>`;
 }
 
-function rowAges(){
-  const maxAge = Math.min(100, Math.max(...S.rows.map(r => r.age)));
-  if (S.rowMode === "all") return S.rows.filter(r => r.age >= S.age && r.age <= maxAge).map(r => r.age);
-  return [...new Set([S.age, S.pa])].filter(a => a >= S.age && rowAt(a)).sort((a, b) => a - b);  // today + payout year
-}
-function renderRow(){
-  const ages = rowAges(), box = $("rowBox");
-  $("modeSel").setAttribute("aria-pressed", S.rowMode === "sel");
-  $("modeAll").setAttribute("aria-pressed", S.rowMode === "all");
-  $("rowTitle").textContent = S.rowMode === "sel" ? `I dag (${S.age} år) og ved uttak (${S.pa} år)` : `Sylinder per år, ${S.age} til ${ages[ages.length - 1] ?? 100}`;
-  if (ages.length < 2){ box.innerHTML = `<div class="msg warn">${S.pa <= S.age ? "Uttaksalderen er ikke etter valgt alder." : `Filen mangler data for alder ${S.pa}.`}</div>`; $("rowDetail").innerHTML = ""; return; }
-  if (S.rowSel == null || !ages.includes(S.rowSel)) S.rowSel = ages.includes(S.pa) ? S.pa : ages[0];
-  const sel = S.rowMode === "sel";
-  cylRow({ box, ages, minSlot: 30, maxRx: sel ? 58 : 24, fs: 13, sel: S.rowSel, paLine: !sel, onPick: a => { S.rowSel = a; renderRow(); } });
-  $("rowDetail").innerHTML = detailHTML(S.rowSel);
-}
 ["penBolig", "convBolig"].forEach(id => $(id).onchange = e => { S.inclBolig = e.target.checked; $("penBolig").checked = $("convBolig").checked = S.inclBolig; renderAll(); });
-$("modeSel").onclick = () => { S.rowMode = "sel"; renderRow(); };
-$("modeAll").onclick = () => { S.rowMode = "all"; renderRow(); };
 
 function donut(p, label, color, size = 84){
   const wrap = document.createElement("div");
