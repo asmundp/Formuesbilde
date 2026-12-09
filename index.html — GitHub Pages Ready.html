@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<!--
+  index.html — NAV «Pensjonsgivende inntekt» inflation-adjustment tool
+  Ready to host on GitHub Pages: save as index.html in your repository root,
+  enable Pages (Settings -> Pages -> Deploy from branch -> main / (root)),
+  and the tool will be live at https://<username>.github.io/<repo>/.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>NAV Pensjonsgivende inntekt — Inflation Adjustment Tool (SSB KPI, 2025 NOK)</title>
+<!-- SheetJS for xlsx parsing (loads from CDN; internet connection required) -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>
+/* Fallback CDN if the first fails */
+if (typeof XLSX === "undefined") {
+  document.write('<script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');
+}
+</script>
+<style>
+  :root{--purple:#6d4aff;--blue:#2b6cb0;--bg:#fafafc;--ink:#1b1b25;--muted:#6b6b7b;--line:#e4e4ee;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--ink);}
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 20px 60px;}
+  header h1{font-size:25px;margin:0 0 6px;letter-spacing:-.3px;}
+  header p.sub{color:var(--muted);margin:0;font-size:14px;line-height:1.5;}
+  /* upload zone */
+  .drop{background:#fff;border:2px dashed #c9c2f2;border-radius:14px;padding:34px 20px;text-align:center;margin:26px 0 10px;transition:background .15s,border-color .15s;cursor:pointer;}
+  .drop.dragover{background:#f2efff;border-color:var(--purple);}
+  .drop h3{margin:0 0 6px;font-size:17px;}
+  .drop p{margin:0;color:var(--muted);font-size:13px;}
+  .drop .hint{margin-top:8px;font-size:12px;color:#999;}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 6px;}
+  button{background:var(--purple);color:#fff;border:none;border-radius:9px;padding:9px 16px;font-size:13.5px;cursor:pointer;font-family:inherit;}
+  button.ghost{background:#fff;color:var(--purple);border:1px solid var(--purple);}
+  button:hover{opacity:.92;}
+  .status{font-size:13.5px;margin:10px 0 0;color:var(--muted);line-height:1.5;min-height:18px;}
+  .status.err{color:#b23a3a;}
+  .status.ok{color:#1c7c3c;}
+  /* results */
+  #results{display:none;}
+  .kpis{display:flex;gap:14px;flex-wrap:wrap;margin:24px 0 34px;}
+  .kpi{flex:1 1 200px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+  .kpi .v{font-size:20px;font-weight:700;color:var(--purple);}
+  .kpi .v small{font-size:13px;color:var(--muted);font-weight:500;}
+  .kpi .l{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.4;}
+  section{margin-bottom:40px;}
+  h2{font-size:18px;margin:0 0 4px;}
+  p.note{font-size:13px;color:var(--muted);margin:0 0 12px;line-height:1.5;}
+  .legend{display:flex;gap:20px;font-size:13px;margin:0 0 8px;color:#333;flex-wrap:wrap;}
+  .legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px;}
+  .lg-real::before{background:var(--purple);}
+  .lg-nom::before{background:#b9b9c9;}
+  .lg-no::before{background:var(--blue);}
+  .chart{position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 8px 8px;cursor:crosshair;}
+  .tooltip{position:absolute;pointer-events:none;background:#22222e;color:#fff;font-size:12px;line-height:1.55;padding:8px 11px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;transition:opacity .1s;white-space:nowrap;z-index:5;}
+  /* table */
+  .tblwrap{max-height:480px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;}
+  table{border-collapse:collapse;width:100%;font-size:13px;}
+  th{position:sticky;top:0;background:#f4f3fb;text-align:right;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px;color:#555;z-index:1;}
+  td{padding:7px 12px;border-bottom:1px solid #f0f0f6;text-align:right;font-variant-numeric:tabular-nums;}
+  th:first-child,td:first-child{text-align:left;}
+  tr.out td{background:#fff7ec;}
+  .tag{display:inline-block;font-size:10px;padding:1px 7px;border-radius:99px;background:#fdf0e0;color:#b25e09;font-weight:600;margin-left:6px;}
+  footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;margin-top:20px;line-height:1.75;}
+  footer b{color:#444;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>NAV “Pensjonsgivende inntekt” — inflation-adjustment tool</h1>
+    <p class="sub">Upload the NAV xlsx (or csv). <b>Column 1 is read as the year, column 2 as the wage</b> — regardless of any headings. Every year is deflated to <b>2025 NOK</b> using the <b>official SSB Consumer Price Index</b> (table 14711, 2025&nbsp;=&nbsp;100, 1865–2025; 2026 = 3.6, latest official 12-month figure) embedded below.</p>
+  </header>
+
+  <div class="drop" id="drop">
+    <h3>Drop your xlsx file here, or click to browse</h3>
+    <p>e.g. <i>fra_nav – Pensjonsgivende_inntekt_nom.xlsx</i> (also accepts xls / csv)</p>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv" style="display:none">
+    <div class="hint">Everything runs locally in your browser — the file is never uploaded anywhere, not even to the site hosting this page.</div>
+  </div>
+
+  <div class="btnrow">
+    <button class="ghost" id="resetBtn" style="display:none">Clear and load a different file</button>
+    <button class="ghost" id="csvBtn" style="display:none">Download result as CSV</button>
+  </div>
+  <div class="status" id="status"></div>
+
+  <div id="results">
+
+    <div class="kpis" id="kpis"></div>
+
+    <section>
+      <h2>Nominal vs real income</h2>
+      <p class="note">Grey = nominal income as reported to Skatteetaten. Purple = the same amounts in 2025 purchasing power. Hover for exact values; flagged rows are potential one-off outliers (≥ 5× the median).</p>
+      <div class="legend"><span class="lg-nom">Nominal income (kr)</span><span class="lg-real">Real income (2025 NOK)</span></div>
+      <div class="chart" id="chartReal"></div>
+    </section>
+
+    <section>
+      <h2>Real income vs Norwegian average</h2>
+      <p class="note">Comparison shown only from 1983, where the national-average series exists (estimate, Q3 2025 reference ≈ 735,000 kr/yr). Note this average series was derived in the earlier report; it is expressed directly in 2025 NOK, so it remains comparable even though your deflation uses the official SSB KPI.</p>
+      <div class="legend"><span class="lg-real">Your real income (2025 NOK)</span><span class="lg-no">Norwegian average (2025 NOK, est.)</span></div>
+      <div class="chart" id="chartAvg"></div>
+    </section>
+
+    <section>
+      <h2>Your income as a multiple of the national average</h2>
+      <p class="note">Real income ÷ national average real income, 1983 onwards. Above 1.0 = above average.</p>
+      <div class="legend"><span class="lg-real">Ratio (× national average)</span></div>
+      <div class="chart" id="chartRatio"></div>
+    </section>
+
+    <section>
+      <h2>Data table</h2>
+      <p class="note">Sorted by year. Orange rows are flagged outliers. YoY = real growth vs previous year in the table.</p>
+      <div class="tblwrap">
+        <table id="tbl">
+          <thead><tr><th>Year</th><th>Nominal (kr)</th><th>KPI (2025=100)</th><th>Real (2025 kr)</th><th>Real YoY</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <footer>
+    <b>Embedded CPI series:</b> official SSB table <a href="https://www.ssb.no/en/statbank1/table/14711" target="_blank">14711</a>, “Consumer price index (2025=100), by year”. Annual averages, 1865–2025; values for 1975 onwards are used for deflation. For 2026 (no annual average published yet) the latest official 12-month figure, <b>3.6</b>, is used — replace it with the annual average in the <code>KPI</code> object once SSB publishes it.<br>
+    <b>Note:</b> these official index values differ noticeably from the estimated series used in the original wage analysis report (e.g. 1983: 28.6 official vs 21.58 estimated). Real incomes for earlier years will therefore come out lower than in the report — the official numbers are the correct ones.<br>
+    <b>Expected file layout:</b> first column = year, second column = pension-giving income. Headings are ignored; rows where column 1 is not a valid year or column 2 is not a number are skipped.<br>
+    <b>Privacy:</b> file parsing happens entirely in this page via SheetJS; no data leaves your machine. This page contains no analytics, cookies, or tracking.
+  </footer>
+</div>
+
+<script>
+/* ================= embedded data ================= */
+
+/* Official SSB Consumer Price Index, table 14711, 2025 = 100, annual averages.
+   Downloaded from ssb.no (file "14711_20261209-150130 KPI1865-2025.xlsx", updated 6 Feb 2026).
+   2026: latest official 12-month figure (annual average not yet published). */
+var KPI = {
+  1865:1.0, 1866:1.0, 1867:1.1, 1868:1.1, 1869:1.0, 1870:1.0, 1871:1.0,
+  1872:1.2, 1873:1.2, 1874:1.3, 1875:1.2, 1876:1.2, 1877:1.2, 1878:1.1,
+  1879:1.0, 1880:1.1, 1881:1.2, 1882:1.2, 1883:1.1, 1884:1.1, 1885:1.0,
+  1886:1.0, 1887:0.9, 1888:1.0, 1889:1.0, 1890:1.0, 1891:1.0, 1892:1.0,
+  1893:1.0, 1894:1.0, 1895:1.0, 1896:1.0, 1897:1.0, 1898:1.1, 1899:1.1,
+  1900:1.2, 1901:1.2, 1902:1.1, 1903:1.1, 1904:1.0, 1905:1.1, 1906:1.1,
+  1907:1.2, 1908:1.2, 1909:1.2, 1910:1.2, 1911:1.2, 1912:1.3, 1913:1.4,
+  1914:1.4, 1915:1.5, 1916:1.9, 1917:2.3, 1918:3.3, 1919:3.5, 1920:4.0,
+  1921:3.7, 1922:3.1, 1923:2.9, 1924:3.2, 1925:3.3, 1926:2.8, 1927:2.5,
+  1928:2.3, 1929:2.2, 1930:2.2, 1931:2.0, 1932:2.0, 1933:2.0, 1934:2.0,
+  1935:2.0, 1936:2.1, 1937:2.2, 1938:2.3, 1939:2.3, 1940:2.7, 1941:3.2,
+  1942:3.4, 1943:3.5, 1944:3.5, 1945:3.6, 1946:3.7, 1947:3.7, 1948:3.7,
+  1949:3.7, 1950:3.9, 1951:4.5, 1952:4.9, 1953:5.0, 1954:5.2, 1955:5.2,
+  1956:5.4, 1957:5.6, 1958:5.9, 1959:6.0, 1960:6.0, 1961:6.1, 1962:6.5,
+  1963:6.6, 1964:7.1, 1965:7.3, 1966:7.6, 1967:7.9, 1968:8.2, 1969:8.4,
+  1970:9.3, 1971:9.9, 1972:10.6, 1973:11.4, 1974:12.5,
+  1975:13.9, 1976:15.2, 1977:16.6, 1978:17.9, 1979:18.8,
+  1980:20.8, 1981:23.7, 1982:26.4, 1983:28.6, 1984:30.4,
+  1985:32.1, 1986:34.4, 1987:37.5, 1988:39.9, 1989:41.8,
+  1990:43.5, 1991:44.9, 1992:46.0, 1993:47.1, 1994:47.7,
+  1995:48.9, 1996:49.5, 1997:50.8, 1998:51.9, 1999:53.1,
+  2000:54.8, 2001:56.4, 2002:57.2, 2003:58.6, 2004:58.9,
+  2005:59.7, 2006:61.1, 2007:61.6, 2008:63.9, 2009:65.3,
+  2010:66.9, 2011:67.7, 2012:68.2, 2013:69.6, 2014:71.1,
+  2015:72.6, 2016:75.2, 2017:76.6, 2018:78.7, 2019:80.4,
+  2020:81.5, 2021:84.3, 2022:89.2, 2023:94.1, 2024:97.1,
+  2025:100.0,
+  2026:103.6
+};
+
+/* Norwegian average real income, 2025 NOK, 1983-2025 (from the report, estimated) */
+var AVG = {
+  1983:280000,1984:284200,1985:288500,1986:292900,1987:297300,1988:301800,
+  1989:306300,1990:310900,1991:315600,1992:320300,1993:325100,1994:330000,
+  1995:334900,1996:339900,1997:345000,1998:350200,1999:355400,2000:360800,
+  2001:366200,2002:371700,2003:377300,2004:382900,2005:388700,2006:394500,
+  2007:400400,2008:406400,2009:412500,2010:418700,2011:425000,2012:431400,
+  2013:437900,2014:444500,2015:451200,2016:458000,2017:464900,2018:471900,
+  2019:479000,2020:486200,2021:493500,2022:501000,2023:508500,2024:516000,
+  2025:735000
+};
+
+/* ================= helpers ================= */
+function fmtKr(v){ return Math.round(v).toLocaleString("en-US") + " kr"; }
+function fmtAxis(v){
+  if (v >= 1e6) return (v/1e6).toFixed(1).replace(/\.0$/,"") + "M";
+  if (v >= 1e3) return Math.round(v/1e3) + "k";
+  return String(Math.round(v));
+}
+function pct(v){ return (v>=0?"+":"") + v.toFixed(1) + "%"; }
+function niceTicks(lo, hi, n){
+  n = n || 5;
+  if (hi <= lo) hi = lo + 1;
+  var step0 = (hi - lo) / n;
+  var mag = Math.pow(10, Math.floor(Math.log(step0)/Math.LN10));
+  var norm = step0 / mag, step;
+  if (norm <= 1) step = 1; else if (norm <= 2) step = 2;
+  else if (norm <= 2.5) step = 2.5; else if (norm <= 5) step = 5; else step = 10;
+  step *= mag;
+  var t0 = Math.ceil(lo/step - 1e-9) * step, out = [];
+  for (var t = t0; t <= hi + 1e-9; t += step) out.push(t);
+  return out;
+}
+
+/* ================= chart engine (pure SVG) ================= */
+function buildChart(mountId, opt){
+  var el = document.getElementById(mountId);
+  el.innerHTML = "";
+  var W = 1000, H = opt.height || 340;
+  var M = {t: 28, r: 22, b: 42, l: 64};
+  var w = W - M.l - M.r, h = H - M.t - M.b;
+  var yrs = opt.years, n = yrs.length, series = opt.series;
+  if (!n) return;
+
+  var lo = 0, hi = -Infinity;
+  series.forEach(function(s){ s.values.forEach(function(v){ if (v > hi) hi = v; }); });
+  hi = hi * 1.06 + 1;
+
+  function X(i){ return M.l + (n === 1 ? w/2 : i * w/(n-1)); }
+  function Y(v){ return M.t + h - (v - lo)/(hi - lo) * h; }
+
+  var tks = niceTicks(lo, hi, opt.ticks || 5);
+  var g = "";
+  tks.forEach(function(t){
+    var y = Y(t);
+    g += '<line x1="'+M.l+'" y1="'+y+'" x2="'+(M.l+w)+'" y2="'+y+'" stroke="#ececf4"/>';
+    g += '<text x="'+(M.l-8)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#888">'+ (opt.axisFmt ? opt.axisFmt(t) : fmtAxis(t)) +'</text>';
+  });
+  var stepL = Math.max(1, Math.ceil(n/9));
+  yrs.forEach(function(yr, i){
+    if (i % stepL === 0 || i === n-1){
+      g += '<text x="'+X(i)+'" y="'+(M.t+h+18)+'" text-anchor="middle" font-size="11" fill="#888">'+yr+'</text>';
+    }
+  });
+  g += '<line x1="'+M.l+'" y1="'+M.t+'" x2="'+M.l+'" y2="'+(M.t+h)+'" stroke="#ddd"/>';
+  g += '<line x1="'+M.l+'" y1="'+(M.t+h)+'" x2="'+(M.l+w)+'" y2="'+(M.t+h)+'" stroke="#ddd"/>';
+  g += '<line class="guide" x1="0" y1="'+M.t+'" x2="0" y2="'+(M.t+h)+'" stroke="#bbb" stroke-dasharray="3,3" opacity="0"/>';
+
+  series.forEach(function(s){
+    var pts = s.values.map(function(v, i){ return X(i).toFixed(1)+","+Y(v).toFixed(1); }).join(" ");
+    g += '<polyline points="'+pts+'" fill="none" stroke="'+s.color+'" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"'+(s.dash?' stroke-dasharray="6,4"':'')+'/>';
+    s.values.forEach(function(v, i){
+      g += '<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="3" fill="'+s.color+'" opacity="0.9"/>';
+    });
+  });
+
+  (opt.annotations || []).forEach(function(a){
+    var x = X(a.i), y = Y(a.seriesIdx !== undefined ? series[a.seriesIdx].values[a.i] : hi*0.95);
+    g += '<text x="'+Math.min(x, M.l+w-6)+'" y="'+(y-10)+'" text-anchor="'+(a.anchor||"middle")+'" font-size="11.5" font-weight="600" fill="#b24848">'+a.label+'</text>';
+  });
+
+  el.className = "chart";
+  el.innerHTML =
+    '<svg viewBox="0 0 '+W+' '+H+'" width="100%" preserveAspectRatio="xMidYMid meet" style="display:block">'+
+      '<text x="'+(M.l+w/2)+'" y="'+(H-4)+'" text-anchor="middle" font-size="11" fill="#999">'+(opt.xLabel||"Year")+'</text>'+ g +
+    '</svg><div class="tooltip"></div>';
+
+  var svgEl = el.querySelector("svg"), tip = el.querySelector(".tooltip"), guide = el.querySelector(".guide");
+  el.addEventListener("mousemove", function(e){
+    var r = el.getBoundingClientRect(), sx = W / r.width;
+    var px = (e.clientX - r.left) * sx;
+    if (px < M.l - 4 || px > M.l + w + 4){ tip.style.opacity = 0; guide.setAttribute("opacity",0); return; }
+    var idx = Math.round((px - M.l) / (w / (n-1)));
+    idx = Math.max(0, Math.min(n-1, idx));
+    guide.setAttribute("x1", X(idx)); guide.setAttribute("x2", X(idx));
+    guide.setAttribute("opacity", 1);
+    tip.innerHTML = opt.tip ? opt.tip(idx) :
+      "<b>"+yrs[idx]+"</b><br>" + series.map(function(s){
+        return '<span style="color:'+(s.color==="#6d4aff"?"#a89bff":(s.color==="#2b6cb0"?"#7db4e8":"#cfcfdb"))+'">\u25CF</span> '+s.name+": <b>"+fmtKr(s.values[idx])+"</b>";
+      }).join("<br>");
+    tip.style.opacity = 1;
+    var tx = X(idx)/sx + 14;
+    if (tx > r.width - 190) tx = X(idx)/sx - 200;
+    tip.style.left = tx + "px";
+    tip.style.top = Math.max(4, (e.clientY - r.top) - 46) + "px";
+  });
+  el.addEventListener("mouseleave", function(){ tip.style.opacity = 0; guide.setAttribute("opacity", 0); });
+}
+
+/* ================= xlsx parsing =================
+   Rule: column 1 (index 0) = year, column 2 (index 1) = wage.
+   Headings are irrelevant. Any row where col 1 is not a year or
+   col 2 is not a number is simply skipped.                    */
+function parseYear(v){
+  if (typeof v === "number" && Number.isInteger(v) && v >= 1865 && v <= 2035) return v;
+  if (typeof v === "string" && /^\s*(18|19|20)\d{2}\s*$/.test(v)) return parseInt(v.trim(), 10);
+  return null;
+}
+function parseWage(v){
+  if (typeof v === "number" && isFinite(v)) return v;
+  if (typeof v === "string"){
+    var m = v.replace(/\s/g,"").replace(/,/g,"").match(/^-?\d+(\.\d+)?$/);
+    if (m) return parseFloat(m[0]);
+  }
+  return null;
+}
+function parseWorkbook(wb){
+  var names = wb.SheetNames, best = null;
+  for (var s = 0; s < names.length && !best; s++){
+    var rows = XLSX.utils.sheet_to_json(wb.Sheets[names[s]], {header:1, raw:true, defval:null});
+    var out = {};
+    rows.forEach(function(r){
+      if (!r || r.length < 2) return;
+      var y = parseYear(r[0]);
+      var w = parseWage(r[1]);
+      if (y === null || w === null) return;   // header/junk rows just get skipped
+      out[y] = Math.abs(w);
+    });
+    if (Object.keys(out).length >= 3) best = out;
+  }
+  return best;
+}
+
+/* ================= main pipeline ================= */
+var DATA = null; // [{year,nominal,kpi,real,yoy,outlier}]
+
+function setData(map){
+  var years = Object.keys(map).map(Number).sort(function(a,b){return a-b;});
+  var skipped = [];
+  DATA = [];
+  years.forEach(function(y){
+    var nom = map[y];
+    var kpi = KPI[y];
+    if (kpi == null){ skipped.push(y); return; }
+    var real = nom / (kpi/100);
+    DATA.push({year:y, nominal:nom, kpi:kpi, real:real, yoy:null, outlier:false});
+  });
+  // YoY real growth
+  for (var i = 1; i < DATA.length; i++){
+    var prev = DATA[i-1];
+    if (prev.real > 0) DATA[i].yoy = (DATA[i].real/prev.real - 1) * 100;
+  }
+  // outlier flag: > 5x median
+  var reals = DATA.map(function(d){return d.real;}).slice().sort(function(a,b){return a-b;});
+  var med = reals[Math.floor(reals.length/2)];
+  DATA.forEach(function(d){ if (d.real > med*5) d.outlier = true; });
+
+  render(skipped);
+}
+
+function render(skipped){
+  var st = document.getElementById("status");
+  var msg = "Parsed " + DATA.length + " years (" + DATA[0].year + "\u2013" + DATA[DATA.length-1].year + "), using column 1 as year and column 2 as wage. Deflated with the official SSB KPI (table 14711, 2025 = 100; 2026 = 3.6, latest official 12-month figure).";
+  if (skipped.length) msg += " Skipped (no KPI value available): " + skipped.join(", ") + ".";
+  st.className = "status ok";
+  st.textContent = msg;
+
+  document.getElementById("results").style.display = "block";
+  document.getElementById("csvBtn").style.display = "inline-block";
+  document.getElementById("resetBtn").style.display = "inline-block";
+
+  /* KPIs */
+  var first = DATA[0], last = DATA[DATA.length-1];
+  var span = last.year - first.year;
+  var cagr = (span > 0 && first.real > 0 && last.real > 0) ? (Math.pow(last.real/first.real, 1/span) - 1) * 100 : null;
+  var peak = DATA.reduce(function(a,b){ return b.real > a.real ? b : a; });
+  var low  = DATA.reduce(function(a,b){ return b.real < a.real ? b : a; });
+  var avgLatest = AVG[last.year];
+  var ratioLatest = avgLatest ? last.real/avgLatest : null;
+  var k = document.getElementById("kpis");
+  k.innerHTML =
+    kpi(fmtKr(last.real), "Latest real income (" + last.year + ", 2025 NOK) — nominal was " + fmtKr(last.nominal)) +
+    kpi(cagr==null?"—":pct(cagr)+"/yr", "Geometric mean real growth " + first.year + "\u2013" + last.year) +
+    kpi(fmtKr(peak.real), "Peak year " + peak.year + (peak.outlier?" — flagged as outlier":"")) +
+    kpi(fmtKr(low.real), "Lowest real income, " + low.year) +
+    kpi(ratioLatest==null?"—":ratioLatest.toFixed(2)+"\u00D7", "Latest year as multiple of Norwegian average");
+
+  /* Chart 1: nominal vs real */
+  buildChart("chartReal", {
+    years: DATA.map(function(d){return d.year;}),
+    height: 360,
+    series: [
+      {name:"Nominal", color:"#b9b9c9", values:DATA.map(function(d){return d.nominal;})},
+      {name:"Real 2025 NOK", color:"#6d4aff", values:DATA.map(function(d){return d.real;})}
+    ],
+    annotations: DATA.filter(function(d){return d.outlier;}).map(function(d){
+      var i = DATA.indexOf(d);
+      return {i:i, seriesIdx:1, label:d.year + ": " + fmtAxis(d.real) + " kr (outlier?)", anchor: i > DATA.length/2 ? "end" : "start"};
+    }),
+    tip: function(idx){
+      var d = DATA[idx];
+      return "<b>"+d.year+(d.outlier?' <span style="color:#ffb36b">⚠ possible outlier</span>':"")+"</b><br>"+
+        '<span style="color:#cfcfdb">\u25CF</span> Nominal: <b>'+fmtKr(d.nominal)+"</b><br>"+
+        '<span style="color:#a89bff">\u25CF</span> Real 2025 NOK: <b>'+fmtKr(d.real)+"</b><br>"+
+        (d.yoy==null?"":"Real YoY: <b>"+pct(d.yoy)+"</b>");
+    }
+  });
+
+  /* Chart 2: vs Norwegian average (1983+) */
+  var comp = DATA.filter(function(d){ return AVG[d.year] != null; });
+  buildChart("chartAvg", {
+    years: comp.map(function(d){return d.year;}),
+    height: 360,
+    series: [
+      {name:"Your real income", color:"#6d4aff", values:comp.map(function(d){return d.real;})},
+      {name:"Norwegian avg (est.)", color:"#2b6cb0", values:comp.map(function(d){return AVG[d.year];})}
+    ]
+  });
+
+  /* Chart 3: ratio */
+  buildChart("chartRatio", {
+    years: comp.map(function(d){return d.year;}),
+    height: 300,
+    axisFmt: function(v){ return v.toFixed(0)+"\u00D7"; },
+    series: [{name:"Your income ÷ national average", color:"#6d4aff", values:comp.map(function(d){return d.real/AVG[d.year];})}]
+  });
+
+  /* Table */
+  var tb = document.querySelector("#tbl tbody");
+  tb.innerHTML = DATA.map(function(d){
+    return '<tr'+(d.outlier?' class="out"':"")+"><td>"+d.year+(d.outlier?'<span class="tag">outlier?</span>':"")+"</td>"+
+      "<td>"+Math.round(d.nominal).toLocaleString("en-US")+"</td>"+
+      "<td>"+d.kpi.toFixed(1)+"</td>"+
+      "<td>"+Math.round(d.real).toLocaleString("en-US")+"</td>"+
+      "<td>"+(d.yoy==null?"—":pct(d.yoy))+"</td></tr>";
+  }).join("");
+}
+
+function kpi(v, l){
+  return '<div class="kpi"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>';
+}
+
+/* ================= wiring ================= */
+var drop = document.getElementById("drop"), fileInput = document.getElementById("file");
+drop.addEventListener("click", function(){ fileInput.click(); });
+drop.addEventListener("dragover", function(e){ e.preventDefault(); drop.classList.add("dragover"); });
+drop.addEventListener("dragleave", function(){ drop.classList.remove("dragover"); });
+drop.addEventListener("drop", function(e){
+  e.preventDefault(); drop.classList.remove("dragover");
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener("change", function(){ if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+function handleFile(f){
+  var st = document.getElementById("status");
+  st.className = "status";
+  st.textContent = "Reading " + f.name + " …";
+  var reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      var wb = XLSX.read(new Uint8Array(e.target.result), {type:"array"});
+      var map = parseWorkbook(wb);
+      if (!map){
+        st.className = "status err";
+        st.textContent = "No usable data found: expected column 1 to contain years and column 2 to contain the wage numbers.";
+        return;
+      }
+      setData(map);
+    } catch (err){
+      st.className = "status err";
+      st.textContent = "Failed to parse the file: " + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(f);
+}
+
+document.getElementById("resetBtn").addEventListener("click", function(){
+  DATA = null;
+  document.getElementById("results").style.display = "none";
+  document.getElementById("csvBtn").style.display = "none";
+  document.getElementById("resetBtn").style.display = "none";
+  var st = document.getElementById("status");
+  st.className = "status";
+  st.textContent = "";
+  fileInput.value = "";
+});
+
+document.getElementById("csvBtn").addEventListener("click", function(){
+  if (!DATA) return;
+  var lines = ["Year,Nominal_kr,SSB_KPI_2025eq100,Real_income_2025kr,Real_YoY_pct"];
+  DATA.forEach(function(d){
+    lines.push([d.year, Math.round(d.nominal), d.kpi.toFixed(1), Math.round(d.real), d.yoy==null?"":d.yoy.toFixed(2)].join(","));
+  });
+  var blob = new Blob([lines.join("\n")], {type:"text/csv"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pensjonsgivende_inntekt_real_2025nok_SSB_KPI.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+</script>
+</body>
+</html>
