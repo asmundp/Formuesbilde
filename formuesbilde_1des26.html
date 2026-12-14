@@ -11,7 +11,7 @@
   --bg:#f3f5f8; --surface:#ffffff; --fg:#16202b; --muted:#5a6878; --line:#dce2e9; --soft:#eaeef3;
   --accent:#1d5b86; --accent-fg:#ffffff;
   --bolig:#4a9a4e; --fri:#7356d1; --bundet:#4f8fd8; --gjeld:#c9463d;
-  --offtp:#1c8c90; --afp:#bd4b86; --ftr:#b9821a; --loenn:#8593a3; --total:#16202b;
+  --offtp:#1c8c90; --afp:#bd4b86; --ftr:#b9821a; --loenn:#8593a3; --total:#16202b; --hk:#d88a2e;
   --pos:#1f7a5a; --warn-bg:#fff4e0; --warn-fg:#7a4a00; --err-bg:#fde8e6; --err-fg:#8f1f17;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-num: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -20,13 +20,13 @@
   --bg:#0f141a; --surface:#18202a; --fg:#e6ebf1; --muted:#94a2b3; --line:#2a3542; --soft:#212b37;
   --accent:#6fb0de; --accent-fg:#0b1218;
   --bolig:#5fb663; --fri:#9b82ec; --bundet:#6fa8ee; --gjeld:#ea6b62;
-  --offtp:#3fbcc0; --afp:#e27ab0; --ftr:#e0aa3e; --loenn:#7c8a9b; --total:#e6ebf1;
+  --offtp:#3fbcc0; --afp:#e27ab0; --ftr:#e0aa3e; --loenn:#7c8a9b; --total:#e6ebf1; --hk:#f0a85a;
   --pos:#4cc395; --warn-bg:#3a2c10; --warn-fg:#f3cf8a; --err-bg:#3d1714; --err-fg:#f6aaa3; color-scheme:dark }}
 :root[data-theme="dark"]{
   --bg:#0f141a; --surface:#18202a; --fg:#e6ebf1; --muted:#94a2b3; --line:#2a3542; --soft:#212b37;
   --accent:#6fb0de; --accent-fg:#0b1218;
   --bolig:#5fb663; --fri:#9b82ec; --bundet:#6fa8ee; --gjeld:#ea6b62;
-  --offtp:#3fbcc0; --afp:#e27ab0; --ftr:#e0aa3e; --loenn:#7c8a9b; --total:#e6ebf1;
+  --offtp:#3fbcc0; --afp:#e27ab0; --ftr:#e0aa3e; --loenn:#7c8a9b; --total:#e6ebf1; --hk:#f0a85a;
   --pos:#4cc395; --warn-bg:#3a2c10; --warn-fg:#f3cf8a; --err-bg:#3d1714; --err-fg:#f6aaa3; color-scheme:dark }
 
 *{box-sizing:border-box}
@@ -158,7 +158,6 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     <button class="tab" role="tab" id="t-overview" aria-selected="true" data-v="overview">Oversikt</button>
     <button class="tab" role="tab" id="t-growth" aria-selected="false" data-v="growth">Utvikling</button>
     <button class="tab" role="tab" id="t-timeline" aria-selected="false" data-v="timeline">Tidslinje</button>
-    <button class="tab" role="tab" id="t-payout" aria-selected="false" data-v="payout">Utbetalinger</button>
     <button class="tab" role="tab" id="t-pension" aria-selected="false" data-v="pension">Pensjon</button>
     <button class="tab" role="tab" id="t-conv" aria-selected="false" data-v="conv">Konvertering</button>
     <button class="tab" role="tab" id="t-events" aria-selected="false" data-v="events">Arv og kjøp</button>
@@ -208,21 +207,14 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       <div><h2 id="tlTitle">Finansiell utvikling til alder 100</h2><p class="sub">Inngående balanse, millioner kr. Trykk på en sylinder for tall. <b id="tlNow"></b></p></div>
       <button class="btn" id="animBtn">Spill av animasjon</button>
     </div>
-    <div class="row" id="tlLegend" style="gap:14px;font-size:.82rem"></div>
+    <div class="row" style="justify-content:space-between;gap:10px">
+      <div class="row" id="tlLegend" style="gap:14px;font-size:.82rem"></div>
+      <label class="f" for="hkRate">Diskonteringsrente humankapital <input type="number" id="hkRate" min="0" max="15" step="0.5" value="3" style="width:5.5em"> %</label>
+    </div>
+    <div class="msg warn" id="hkMsg" hidden></div>
     <div class="chartbox" id="tlBox"></div>
     <div id="tlDetail"></div>
-  </section>
-
-  <!-- UTBETALINGER -->
-  <section class="panel view" id="v-payout" hidden>
-    <div class="row" style="justify-content:space-between">
-      <div><h2 id="poTitle">Utbetalinger</h2><p class="sub">Årlige utbetalinger fra filen, tusen kr. Trykk på en sylinder for tall. <b id="poNow"></b></p></div>
-      <button class="btn" id="poAnimBtn">Spill av animasjon</button>
-    </div>
-    <div class="row" id="poLegend" style="gap:14px;font-size:.82rem"></div>
-    <div class="chartbox" id="poBox"></div>
-    <div id="poDetail"></div>
-    <p class="note">Beløpene er utbetalingene slik de står i JSON-filen. Bundet sparing omfatter folketrygd, AFP, tjenestepensjon og privat pensjonssparing. Bolig er ikke med. Hendelser fra «Arv og kjøp» endrer ikke utbetalingene. Den stiplede linjen er høyeste lønn de to årene før uttak, i kroner det året.</p>
+    <p class="note">Humankapital (halvgjennomsiktig sylinder bak): nåverdien ved hver alder av gjenstående lønn fra og med den alderen til året før uttaksalder, hentet fra feltet «loenn» i filen og diskontert med valgt rente. Lønn er brutto som i filen, før skatt. Fra uttaksalder er humankapitalen null.</p>
   </section>
 
   <!-- PENSJON -->
@@ -259,6 +251,9 @@ const PENSION_AGE = 67; // first year of pension payouts
 const L_TABLE = {1956:82.33,1957:82.46,1958:82.59,1959:82.73,1960:82.88,1961:83.01,1962:83.08,1963:83.18,1964:83.26,1965:83.35,1966:83.44,1967:83.52,1968:83.59,1969:83.66,1970:83.72,1971:83.81,1972:83.95,1973:84.05,1974:84.15,1975:84.26,1976:84.37,1977:84.48,1978:84.59,1979:84.69,1980:84.80,1981:84.91,1982:85.02,1983:85.13,1984:85.23,1985:85.34,1986:85.45,1987:85.55,1988:85.65,1989:85.76,1990:85.86,1991:85.96,1992:86.07,1993:86.17,1994:86.27,1995:86.37,1996:86.47,1997:86.57,1998:86.67,1999:86.76,2000:86.86,2001:86.96,2002:87.05,2003:87.15,2004:87.24,2005:87.34,2006:87.43,2007:87.53,2008:87.62,2009:87.71,2010:87.80,2011:87.89,2012:87.98,2013:88.07,2014:88.16,2015:88.25,2016:88.33,2017:88.42,2018:88.51,2019:88.59,2020:88.68,2021:88.76,2022:88.84,2023:88.93,2024:89.01,2025:89.09,2026:89.17,2027:89.25,2028:89.33,2029:89.41,2030:89.49,2031:89.57,2032:89.65,2033:89.72,2034:89.80,2035:89.87,2036:89.95,2037:90.02,2038:90.10,2039:90.17,2040:90.25};
 
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+// salary may be a number or text like "850 000" / "850 000,50"; field may be loenn, lønn or lonn
+const money = v => typeof v === "string" ? num(v.replace(/[\s\u00a0\u202f]/g, "").replace(/kr$/i, "").replace(",", ".")) : num(v);
+const salaryOf = r => money(r.loenn ?? r["lønn"] ?? r.lonn ?? r.inngående?.loenn ?? r["inngående"]?.["lønn"] ?? 0);
 
 function normalize(raw){
   if (!Array.isArray(raw)) throw new Error("Filen må inneholde en liste ([ … ]) med ett objekt per alder.");
@@ -273,8 +268,8 @@ function normalize(raw){
     const ib = {}, utb = {};
     IB.forEach(k => { if (!ibSrc || !(k in ibSrc)) missing.add("inngående." + k); ib[k] = num(ibSrc?.[k]); });
     UTB.forEach(k => { if (!utSrc || !(k in utSrc)) missing.add("utbetaling." + k); utb[k] = num(utSrc?.[k]); });
-    if (!("loenn" in r)) missing.add("loenn");
-    return { age, loenn: num(r.loenn), ib, utb };
+    if (!("loenn" in r) && !("lønn" in r) && !("lonn" in r)) missing.add("loenn");
+    return { age, loenn: salaryOf(r), ib, utb };
   });
   rows.sort((a, b) => a.age - b.age);
   // keep first occurrence per age (matches the app's first(where:) lookups)
@@ -335,8 +330,14 @@ function sampleData(){
 
 // ---------- state ----------
 const thisYear = new Date().getFullYear();
-const S = { baseRows: [], events: [], simOn: true, evShort: {}, inclBolig: false, tlSel: null, poSel: null, rows: [], age: null, birth: null, convAge: null, view: "overview", sample: true, pa: PENSION_AGE };
+const S = { baseRows: [], events: [], simOn: true, evShort: {}, inclBolig: false, tlSel: null, rows: [], age: null, birth: null, convAge: null, view: "overview", sample: true, pa: PENSION_AGE, hkRate: 3 };
 const rowAt = a => S.rows.find(r => r.age === a);
+// Humankapital: present value at age a of salary from age a up to (not incl.) the pension age
+function humanCapital(a){
+  const r = S.hkRate / 100; let pv = 0;
+  for (let t = a; t < S.pa; t++){ const w = rowAt(t)?.loenn ?? 0; if (w > 0) pv += w / Math.pow(1 + r, t - a); }
+  return pv;
+}
 
 function setData(raw, name, isSample){
   const msgs = $("msgs"); msgs.innerHTML = "";
@@ -426,7 +427,6 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== "v-" + S.view);
   renderAll();
   if (S.view === "timeline") renderTimeline(true);   // build the cylinders each time the tab opens
-  if (S.view === "payout") renderPayout(true);
 });
 
 // ---------- svg helper ----------
@@ -531,6 +531,16 @@ function drawCylSegs(svg, defs, segs, o){
   }
   return segs;
 }
+// Half-transparent cylinder from zero to v (mill), drawn behind the balance cylinder
+function drawGhost(svg, defs, v, { cx, rx, ry, y }){
+  if (!(v > 0)) return;
+  const base = css("--hk"), white = "#ffffff", black = "#000000", gid = "hk" + (++CYL_ID);
+  const L = cx - rx, R = cx + rx, yt = y(v), yb = y(0);
+  const g = el("linearGradient", { id: gid, x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+  [[0, mix(base, black, .2)], [.45, mix(base, white, .35)], [1, mix(base, black, .25)]].forEach(([o, c]) => el("stop", { offset: o, "stop-color": c }, g));
+  el("path", { d: `M${L},${yt} L${L},${yb} A${rx},${ry} 0 0 0 ${R},${yb} L${R},${yt} A${rx},${ry} 0 0 1 ${L},${yt} Z`, fill: `url(#${gid})`, "fill-opacity": .45, stroke: base, "stroke-opacity": .9, "stroke-width": 1.2 }, svg);
+  el("ellipse", { cx, cy: yt, rx, ry, fill: mix(base, white, .4), "fill-opacity": .35, stroke: base, "stroke-opacity": .8, "stroke-width": 1, "stroke-dasharray": "3 2" }, svg);
+}
 const scaleY = (lo, hi, top, bottom) => v => top + (hi - v) / ((hi - lo) || 1) * (bottom - top);
 const totals = ib => ({ top: cylSegs(ib).filter(s => s.hi > 0).reduce((m, s) => Math.max(m, s.hi), 0), bottom: -D.gjeld(ib) / 1e6 });
 
@@ -618,20 +628,17 @@ function renderCompare(){
 }
 
 // One row of cylinders on a shared scale. Used by Utvikling and Tidslinje.
-function cylRow({ box, ages, minSlot, maxRx, fs, sel, onPick, paLine, segsOf = a => cylSegs(rowAt(a).ib), topFmt = v => nf1.format(v), refLine = null, aria = null }){
+function cylRow({ box, ages, minSlot, maxRx, fs, sel, onPick, paLine, ghost }){
   const padL = 30, padR = 6, H = 300, n = ages.length;
   const avail = Math.max(300, box.clientWidth || 360);
   const slot = Math.max(minSlot, (avail - padL - padR) / n);
   const W = Math.max(avail, padL + padR + slot * n), scroll = W > avail + 1;
   const rx = Math.min(slot * .34, maxRx), ry = Math.max(2.5, rx * .3);
-  const segMap = new Map(ages.map(a => [a, segsOf(a)]));
-  const ext = sg => ({ top: sg.reduce((m, x) => Math.max(m, x.hi), 0), bottom: sg.reduce((m, x) => Math.min(m, x.lo), 0) });
   let lo = 0, hi = 0.1;
-  ages.forEach(a => { const t = ext(segMap.get(a)); lo = Math.min(lo, t.bottom); hi = Math.max(hi, t.top); });
-  if (refLine && refLine.v > 0) hi = Math.max(hi, refLine.v * 1.08);
+  ages.forEach(a => { const t = totals(rowAt(a).ib); lo = Math.min(lo, t.bottom); hi = Math.max(hi, t.top, ghost ? ghost(a) / 1e6 : 0); });
   const y = scaleY(lo, hi, 40 + ry, H - 30 - ry);
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: scroll ? W : "100%", style: "display:block", role: "img",
-    "aria-label": aria || `Formue per år fra ${ages[0]} til ${ages[n - 1]} år` });
+    "aria-label": `Formue per år fra ${ages[0]} til ${ages[n - 1]} år` });
   if (scroll) svg.setAttribute("height", H);
   const defs = el("defs", {}, svg), lineC = css("--line"), mutedC = css("--muted"), fgC = css("--fg"), accC = css("--accent");
   niceTicks(lo, hi, 4).forEach(t => {
@@ -641,16 +648,17 @@ function cylRow({ box, ages, minSlot, maxRx, fs, sel, onPick, paLine, segsOf = a
   const labelled = a => slot >= 24 || a === ages[0] || a === ages[n - 1] || a === S.pa || a % 5 === 0;
   const items = [];
   ages.forEach((a, i) => {
-    const cx = padL + slot * (i + .5), sg = segMap.get(a), isSel = a === sel, isPA = a === S.pa;
+    const cx = padL + slot * (i + .5), r = rowAt(a), isSel = a === sel, isPA = a === S.pa;
     if (isSel) el("rect", { x: cx - slot / 2 + 1, y: 4, width: slot - 2, height: H - 8, rx: 6, fill: css("--soft") }, svg);
     if (isPA && paLine) el("line", { x1: cx - slot / 2, x2: cx - slot / 2, y1: 22, y2: H - 22, stroke: accC, "stroke-dasharray": "3 3", "stroke-opacity": .7 }, svg);
     const g = el("g", {}, svg);
-    drawCylSegs(g, defs, sg, { cx, rx, ry, y, shadow: false, fs: rx >= 40 ? fs : 0 });
+    if (ghost) drawGhost(g, defs, ghost(a) / 1e6, { cx, rx: Math.min(rx * 1.6, slot * .49), ry, y });
+    drawCyl(g, defs, r.ib, { cx, rx, ry, y, shadow: false, fs: rx >= 40 ? fs : 0 });
     let tv = null;
     if (labelled(a)){
-      const t = ext(sg);
+      const t = totals(r.ib);
       tv = el("text", { x: cx, y: y(t.top) - ry - 5, "text-anchor": "middle", "font-size": rx >= 40 ? 13 : 10, "font-weight": rx >= 40 ? 700 : 400 }, svg);
-      tv.style.fill = rx >= 40 ? fgC : mutedC; tv.textContent = rx >= 40 ? `${mill(t.top * 1e6)} mill` : topFmt(t.top);
+      tv.style.fill = rx >= 40 ? fgC : mutedC; tv.textContent = rx >= 40 ? `${mill(t.top * 1e6)} mill` : nf1.format(t.top);
       const ta = el("text", { x: cx, y: H - 10, "text-anchor": "middle", "font-size": 11, "font-weight": isPA || isSel ? 700 : 400 }, svg);
       ta.style.fill = isPA ? accC : fgC; ta.textContent = rx >= 40 ? (i === 0 ? `I dag · ${a} år` : isPA ? `Ved uttak · ${a} år` : `${a} år`) : a;
     }
@@ -660,25 +668,21 @@ function cylRow({ box, ages, minSlot, maxRx, fs, sel, onPick, paLine, segsOf = a
     hit.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(a); } });
     items.push({ age: a, g, tv, cx });
   });
-  // reference line last, so it sits on top of the cylinders and the selection highlight
-  if (refLine && refLine.v > 0){
-    el("line", { x1: padL, x2: W - padR, y1: y(refLine.v), y2: y(refLine.v), stroke: css("--fg"), "stroke-opacity": .55, "stroke-width": 1.2, "stroke-dasharray": "6 4", "pointer-events": "none" }, svg);
-    const rt = el("text", { x: padL + 4, y: y(refLine.v) - 5, "font-size": 10, "font-weight": 600, stroke: css("--surface"), "stroke-width": 3, "paint-order": "stroke", "pointer-events": "none" }, svg);
-    rt.style.fill = css("--fg"); rt.textContent = refLine.label;
-  }
   const keep = box.scrollLeft;
   box.replaceChildren(svg);
   box.scrollLeft = keep;
   return { svg, items, y0: y(0), scroll, avail };
 }
-function detailHTML(age){
+function detailHTML(age, withHK){
   const r = rowAt(age); if (!r) return "";
   const ib = r.ib, assets = D.assets(ib), debt = D.gjeld(ib);
   return `<div class="detail">
     <span><b>Alder ${r.age}${r.age === S.pa ? " · uttak" : ""}</b></span>
     ${[...SEG_DEFS].reverse().map(s => `<span><span class="dot" style="display:inline-block;background:var(${s.c})"></span> ${s.n} ${mill(s.f(ib))}</span>`).join("")}
     <span><span class="dot" style="display:inline-block;background:var(--gjeld)"></span> Gjeld ${mill(-debt)}</span>
-    <span><b>Netto ${mill(assets - debt)} mill</b></span></div>`;
+    <span><b>Netto ${mill(assets - debt)} mill</b></span>
+    ${withHK ? `<span><span class="dot" style="display:inline-block;background:var(--hk);opacity:.5"></span> Humankapital ${mill(humanCapital(age))}</span>
+    <span><b>Netto inkl. humankapital ${mill(assets - debt + humanCapital(age))} mill</b></span>` : ""}</div>`;
 }
 
 ["penBolig", "convBolig"].forEach(id => $(id).onchange = e => { S.inclBolig = e.target.checked; $("penBolig").checked = $("convBolig").checked = S.inclBolig; renderAll(); });
@@ -704,30 +708,30 @@ function renderTimeline(animate, center){
   const maxAge = Math.min(100, Math.max(...S.rows.map(r => r.age)));
   const ages = S.rows.filter(r => r.age >= S.age && r.age <= maxAge).map(r => r.age);
   $("tlTitle").textContent = `Finansiell utvikling fra alder ${S.age} til ${maxAge}`;
-  $("tlLegend").innerHTML = legendHTML();
+  $("tlLegend").innerHTML = legendHTML() + `<span class="row" style="gap:6px"><span class="dot" style="background:var(--hk);opacity:.45;outline:1px dashed var(--hk)"></span>Humankapital</span>`;
   $("tlNow").textContent = "";
   const box = $("tlBox");
+  const hkMsg = $("hkMsg"), withSal = S.rows.filter(r => r.age < S.pa && r.loenn > 0);
+  hkMsg.hidden = !!withSal.length && S.age < S.pa;
+  hkMsg.textContent = S.age >= S.pa ? `Humankapital er 0: valgt alder (${S.age}) er ikke før uttaksalder (${S.pa}).`
+    : `Humankapital er 0: fant ingen lønn større enn 0 i feltet «loenn» for alder ${S.age}–${S.pa - 1}. Sjekk at feltet heter loenn og er et tall.`;
   if (ages.length < 2){ box.innerHTML = `<div class="msg warn">For få år i filen til å vise utviklingen.</div>`; $("tlDetail").innerHTML = ""; return; }
   if (S.tlSel == null || !ages.includes(S.tlSel)) S.tlSel = ages.includes(S.pa) ? S.pa : ages[0];
-  const row = cylRow({ box, ages, minSlot: 16, maxRx: 20, fs: 0, sel: animate ? null : S.tlSel, paLine: true,
+  const row = cylRow({ box, ages, minSlot: 16, maxRx: 20, fs: 0, sel: animate ? null : S.tlSel, paLine: true, ghost: humanCapital,
     onPick: a => { S.tlSel = a; renderTimeline(false); } });
-  $("tlDetail").innerHTML = animate ? "" : detailHTML(S.tlSel);
+  $("tlDetail").innerHTML = animate ? "" : detailHTML(S.tlSel, true);
   if (center && row.scroll){ const it = row.items.find(x => x.age === S.tlSel); if (it) box.scrollLeft = Math.max(0, it.cx - row.avail / 2); }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!animate || reduce) return;
 
-  animateRow(row, box, { nowEl: $("tlNow"), btn: $("animBtn"), alive: () => run === TL_RUN,
-    done: () => { S.tlSel = S.pa; renderTimeline(false, true); } });
-}
-// Slow build shared by Tidslinje and Utbetalinger: one cylinder at a time, each rising from the zero line.
-function animateRow(row, box, { nowEl, btn, alive, done }){
+  // slow build: one cylinder at a time, each rising from the zero line
   const STAGGER = 420, GROW = 1100, ease = t => 1 - Math.pow(1 - t, 3);
   const set = (it, k) => it.g.setAttribute("transform", `translate(0 ${row.y0}) scale(1 ${Math.max(k, .001)}) translate(0 ${-row.y0})`);
   row.items.forEach(it => { set(it, 0); if (it.tv) it.tv.style.opacity = 0; });
-  const t0 = performance.now();
+  const t0 = performance.now(), btn = $("animBtn");
   btn.disabled = true;
   const frame = now => {
-    if (!alive()) { btn.disabled = false; return; }
+    if (run !== TL_RUN) { btn.disabled = false; return; }
     const dt = now - t0;
     let current = null;
     row.items.forEach((it, i) => {
@@ -737,61 +741,17 @@ function animateRow(row, box, { nowEl, btn, alive, done }){
       if (t > 0 && t < 1 && current == null) current = it;
     });
     if (current){
-      nowEl.textContent = `Bygger … alder ${current.age}`;
+      $("tlNow").textContent = `Bygger … alder ${current.age}`;
       if (row.scroll) box.scrollLeft = Math.max(0, current.cx - row.avail * .6);
     }
     if (dt < (row.items.length - 1) * STAGGER + GROW) requestAnimationFrame(frame);
-    else { nowEl.textContent = ""; btn.disabled = false; done(); }
+    else { $("tlNow").textContent = ""; btn.disabled = false; S.tlSel = S.pa; renderTimeline(false, true); }
   };
   if (row.scroll) box.scrollLeft = 0;
   requestAnimationFrame(frame);
 }
 $("animBtn").onclick = () => renderTimeline(true);
-
-// ---------- UTBETALINGER ----------
-const PAY_DEFS = [   // bottom → top, grouped as in Utvikling; together they add up to all payout fields in the file
-  { n: "Bundet sparing", c: "--bundet", f: u => D.utbBundet(u) },   // folketrygd, AFP, tjenestepensjon, private pension
-  { n: "Fri sparing", c: "--fri", f: u => D.utbFri(u) },
-];
-function paySegs(a){   // in thousand kroner
-  const u = rowAt(a).utb; let acc = 0;
-  return PAY_DEFS.map(d => ({ n: d.n, c: d.c, v: Math.max(d.f(u), 0) })).filter(s => s.v > 0)
-    .map(s => { const lo = acc; acc += s.v / 1e3; return { ...s, lo, hi: acc }; });
-}
-const refSalary = () => Math.max(rowAt(S.pa - 2)?.loenn ?? 0, rowAt(S.pa - 1)?.loenn ?? 0);
-let PO_RUN = 0;
-function renderPayout(animate, center){
-  const run = ++PO_RUN;
-  const maxAge = Math.min(100, Math.max(...S.rows.map(r => r.age)));
-  const ages = S.rows.filter(r => r.age >= S.pa && r.age <= maxAge).map(r => r.age);
-  $("poTitle").textContent = `Utbetalinger fra ${S.pa} til ${maxAge} år`;
-  $("poLegend").innerHTML = [...PAY_DEFS].reverse().map(s => `<span class="row" style="gap:6px"><span class="dot" style="background:var(${s.c})"></span>${s.n}</span>`).join("")
-    + `<span class="row" style="gap:6px"><span style="display:inline-block;width:14px;border-top:2px dashed var(--fg);opacity:.6"></span>Lønn før uttak</span>`;
-  $("poNow").textContent = "";
-  const box = $("poBox"), ref = refSalary();
-  if (ages.length < 2){ box.innerHTML = `<div class="msg warn">Filen har for få år fra alder ${S.pa} til å vise utbetalingene.</div>`; $("poDetail").innerHTML = ""; return; }
-  if (ages.every(a => !paySegs(a).length)){ box.innerHTML = `<div class="msg warn">Filen har ingen utbetalinger fra alder ${S.pa}.</div>`; $("poDetail").innerHTML = ""; return; }
-  if (S.poSel == null || !ages.includes(S.poSel)) S.poSel = ages[0];
-  const row = cylRow({ box, ages, minSlot: 16, maxRx: 20, fs: 0, sel: animate ? null : S.poSel, paLine: false,
-    segsOf: paySegs, topFmt: v => nf0.format(v), refLine: ref > 0 ? { v: ref / 1e3, label: `Lønn før uttak ${nf0.format(Math.round(ref / 1e3))}` } : null,
-    aria: `Årlige utbetalinger fra ${ages[0]} til ${ages[ages.length - 1]} år`,
-    onPick: a => { S.poSel = a; renderPayout(false); } });
-  $("poDetail").innerHTML = animate ? "" : payDetailHTML(S.poSel, ref);
-  if (center && row.scroll){ const it = row.items.find(x => x.age === S.poSel); if (it) box.scrollLeft = Math.max(0, it.cx - row.avail / 2); }
-  if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  animateRow(row, box, { nowEl: $("poNow"), btn: $("poAnimBtn"), alive: () => run === PO_RUN,
-    done: () => { S.poSel = ages[0]; renderPayout(false, true); } });
-}
-function payDetailHTML(age, ref){
-  const r = rowAt(age); if (!r) return "";
-  const total = PAY_DEFS.reduce((s, d) => s + Math.max(d.f(r.utb), 0), 0);
-  return `<div class="detail">
-    <span><b>Alder ${age}${age === S.pa ? " · første år" : ""}</b></span>
-    ${[...PAY_DEFS].reverse().map(d => `<span><span class="dot" style="display:inline-block;background:var(${d.c})"></span> ${d.n} ${kr(Math.max(d.f(r.utb), 0))}</span>`).join("")}
-    <span><b>Sum ${kr(total)} per år</b></span>
-    ${ref > 0 ? `<span><b>${pct(total / ref * 100)}</b> av lønn før uttak</span>` : ""}</div>`;
-}
-$("poAnimBtn").onclick = () => renderPayout(true);
+$("hkRate").onchange = e => { const v = +e.target.value; if (Number.isFinite(v) && v >= 0 && v <= 15) { S.hkRate = v; renderTimeline(false); } else e.target.value = S.hkRate; };
 
 // ---------- PENSJON ----------
 function renderPension(){
@@ -1052,7 +1012,6 @@ function renderAll(){
   if (S.view === "overview") renderOverview();
   if (S.view === "growth") renderGrowth();
   if (S.view === "timeline") renderTimeline(false);
-  if (S.view === "payout") renderPayout(false);
   if (S.view === "pension") renderPension();
   if (S.view === "conv") renderConv();
   if (S.view === "events") renderEvents();
@@ -1065,6 +1024,5 @@ new MutationObserver(renderAll).observe(document.documentElement, { attributes: 
 setData(sampleData(), "", true);
 })();
 </script>
-
 </body>
 </html>
