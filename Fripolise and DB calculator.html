@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Fripolise and DB calculator</title>
+<meta name="claude:search" content="Norwegian pension calculator that values fripoliser (paid-up policies) and an active defined benefit right today, using K2013 mortality. A person drops in JSON exports, the page fills in what it finds, and every assumption can be edited. Grey instrument-style page with an age scale, a pointer and result tables.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#f1f1f2);--mute:light-dark(#50545b,#a9adb5);--pane:light-dark(#fff,#1f2124);--line:light-dark(#b9bcc2,#44484f);--hot:#ff4f00;--hotink:light-dark(#b83800,#ff8a55);--pale:light-dark(#ffc3a6,#7a3413)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,Arial,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding:clamp(24px,3.4vw,48px) max(16px,calc((100vw - 1240px)/2),4vw)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;font-weight:500;margin:0 0 8px;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.2;font-weight:500;margin:0 0 6px;letter-spacing:-.01em}h3{font-size:17px;font-weight:600;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:68ch}.mute{color:var(--mute)}a{color:inherit}
+button,input,select,.file{font:inherit;color:inherit;min-height:44px;border-radius:4px}
+button,.file{background:var(--pane);border:1px solid var(--ink);padding:9px 16px;cursor:pointer;display:inline-block}
+input,select{background:var(--pane);border:1px solid var(--line);padding:8px 10px;width:100%}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--hot);margin:0}input[type=range]{padding:0;border:0;background:none;accent-color:var(--hot);display:block}
+:focus-visible,.file:focus-within{outline:3px solid var(--hot);outline-offset:2px}
+input[aria-invalid=true]{border:2px solid var(--hotink)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--pane)}th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{font-weight:600}th:first-child,td:first-child,.l{text-align:left}tr.sum td{font-weight:600}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td,.stack td:first-child{display:grid;grid-template-columns:4.5em minmax(0,1fr);border:0;padding:2px 0;text-align:left}.stack td::before{content:attr(data-l);color:var(--mute)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#top{padding-bottom:20px}#drop{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-top:16px}#drop.over{outline:3px dashed var(--hot);outline-offset:8px}
+.file{background:var(--ink);color:var(--bg);position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#msg p{margin:10px 0 0;max-width:none}.err{color:var(--hotink);font-weight:600}
+#emb{margin-top:16px;padding:14px 16px;background:var(--pane);border:2px solid var(--hot);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}#emb[hidden]{display:none}#emb p{margin:0;flex:1 1 320px}#send{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:600}
+#read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;margin:0 0 18px}#read div{border-top:3px solid var(--ink);padding-top:10px}#read div:nth-child(n+2){border-color:var(--hot)}#read div:nth-child(3){border-color:var(--pale)}
+#read b{display:block;font-weight:500;font-size:clamp(26px,3.9vw,46px);line-height:1.1;letter-spacing:-.03em;margin:2px 0 4px;white-space:nowrap}#read span{font-size:15px}
+#scale{padding-top:8px}#ch{display:block;width:100%;height:270px}#ch text{font:13px Geist,system-ui,sans-serif;fill:var(--ink)}
+#at{min-height:3em;margin:8px 0 0;max-width:none}
+@media(max-width:640px){#read{grid-template-columns:minmax(0,1fr);gap:14px}#read b{font-size:34px}}
+</style>
+<header class="band" id="top">
+<h1>Fripolise and DB calculator</h1>
+<p>Values paid-up pension policies and an active defined benefit (DB) right today, with K2013 mortality. Load your JSON files, then adjust any assumption.</p>
+<div id="drop"><label class="file">Choose JSON files<input type="file" id="files" multiple accept=".json,application/json"></label><button id="reset" type="button">Undo my edits</button><button id="copy" type="button">Copy results</button>
+<span class="mute">Or drop them here. They are read on this device only, and are neither sent nor saved.</span></div>
+<div id="msg" aria-live="polite"></div>
+<div id="emb" hidden><p id="embT"></p><button type="button" id="send">Send to Formuesbilde</button></div>
+</header>
+<section class="band" id="scale" aria-label="Results">
+<div id="read"></div>
+<svg id="ch" role="img" aria-label="Expected yearly pension by age"></svg>
+<input type="range" id="ptr" min="18" max="105" step="1" aria-label="Age to read on the scale">
+<p id="at"></p>
+</section>
+
+<style>
+#notes{background:var(--ink);color:var(--bg)}#notes ul{margin:10px 0 0;padding-left:20px;display:grid;gap:8px;max-width:92ch}
+</style>
+<section class="band" id="notes" hidden><h2>Check before you use the numbers</h2><ul></ul></section>
+
+<style>
+#inp{background:var(--pane)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:18px 22px;margin:14px 0 8px}
+.f label{font-weight:500;display:block;margin-bottom:4px}.f .u{display:flex;align-items:center;gap:8px}.f .u i{font-style:normal;color:var(--mute);white-space:nowrap}.f small{display:block;font-size:13.5px;line-height:1.4;color:var(--mute);margin-top:4px}
+.tag{font-size:13px;line-height:1.35;display:block;margin-top:4px}.tag.file-v{font-weight:600}.tag.mine{color:var(--hotink);font-weight:600}
+.pol{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(0,2fr) repeat(5,minmax(0,1fr)) auto;gap:10px 14px;align-items:end}.pol label{font-size:13.5px;color:var(--mute);display:block}.pol .n{display:flex;gap:10px;align-items:center;min-height:44px}.pol .n label{font-size:16px;color:var(--ink);overflow-wrap:anywhere}
+.chk{display:flex;gap:10px;align-items:center;margin:10px 0}
+@media(max-width:900px){.pol{grid-template-columns:repeat(2,minmax(0,1fr))}.pol .n{grid-column:1/-1}}
+</style>
+<section class="band" id="inp">
+<h2>Inputs</h2><p class="mute">Every field can be changed. The line under each one shows where its value came from.</p>
+<h3>Person and market</h3><div class="grid" id="g0"></div>
+<h3>Fripoliser</h3><p class="mute">The guaranteed return is not in the files. Enter each policy's rate from the insurer's statement.</p><div id="pols"></div><button type="button" id="add">Add a policy</button>
+<h3>Active DB right</h3><div class="chk"><input type="checkbox" id="on"><label for="on">Include an active DB right</label></div><div class="grid" id="g1"></div>
+</section>
+
+<section class="band" id="out">
+<h2>Fripoliser today</h2><div class="scroll" id="t0"></div>
+<h3>Total by discount rate</h3><div class="scroll" id="t1"></div>
+<div id="act"><h2 style="margin-top:44px">Active DB right</h2><p class="mute">Only the earned part belongs to the employee now. The rest depends on staying in a scheme that stays open.</p><div class="scroll" id="t2"></div>
+<h3>If wage growth differs, with G growth unchanged</h3><div class="scroll" id="t3"></div>
+<details style="margin-top:20px"><summary>Year-by-year contributions</summary><div class="scroll" id="t4"></div></details></div>
+</section>
+
+<style>
+#found{background:var(--pane)}details{margin:12px 0}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}summary::before{content:"+";width:1.2em;font-weight:400;font-size:20px}details[open]>summary::before{content:"–"}
+#method ul{padding-left:20px;max-width:85ch;display:grid;gap:6px}code{font-size:14px;overflow-wrap:anywhere}
+</style>
+<section class="band" id="found" hidden><h2>Found in your files</h2><div class="scroll" id="t5"></div></section>
+<section class="band" id="method"><h2>Method and limits</h2>
+<details><summary>How the values are calculated</summary><ul>
+<li>Value = sum over all future months of monthly pension × chance of being alive × (1 + rate)<sup>−years</sup>. Pension is paid monthly in advance.</li>
+<li>K2013, life risk: 1000 × µ(x, 2013) = a + b × 10<sup>0.051x</sup>, reduced each calendar year by w(x) = min(d + e·x + f·x², 0) percent.</li>
+<li>Men: a 0.189948, b 0.003564, d 2.671548, e −0.172480, f 0.001485. Women: a 0.067109, b 0.002446, d 1.287968, e −0.101090, f 0.000814.</li>
+<li>Full DB pension = (target % × wage up to 12 G − folketrygd) × T/N. T is possible service in whole years, capped at N.</li>
+<li>Earned DB pension = full pension on today's wage × service to date ÷ total possible service.</li>
+<li>Standard folketrygd deduction = G × (0.75 or 1.00 + 42% × points). Points = income in G, with one third counted between 6 and 12 G, less 1. Years before 1992 count at 45%.</li>
+<li>Yearly contribution = cost of that year's accrual + cost of lifting earlier accruals to the new wage, paid at the start of the year.</li></ul></details>
+<details><summary>What is left out</summary><ul>
+<li>Tax, administration reserves, costs and employer's national insurance.</li>
+<li>Spouse, child and disability benefits, and increases after payout starts.</li>
+<li>Surplus, buffer funds and the option value of the annual guarantee.</li>
+<li>Any insurer margin above K2013, which is a minimum basis.</li>
+<li>The minimum supplement (særtillegg). The folketrygd formula assumes birth in 1957 or later and payout from 65 or later.</li>
+<li>This is an estimate, not an insurer's transfer value or financial advice.</li></ul></details>
+<details><summary>K2013 table for men and women</summary><p class="mute" id="kn"></p><div class="scroll" id="t6"></div></details>
+<details><summary>Sources</summary><ul>
+<li><a href="http://akforum.no/media/1057/moete-med-akf-392015-pdf.pdf">Finanstilsynet: K2013 formulas, 2015</a></li>
+<li><a href="https://www.finansnorge.no/siteassets/dokumenter/avtaler/avtale-om-lov-om-foretakspensjon-og-lov-om-innskuddspensjon-sist-endret-23.01.2004.pdf">Finans Norge: folketrygd deduction and linear accrual</a></li>
+<li><a href="https://www.regnskapsstiftelsen.no/wp-content/uploads/2026/10/NRSV-Pensjonsforutsetninger-sept-2026.pdf">Norsk RegnskapsStiftelse (NRS): growth and return on new accruals, 30 September 2026</a></li>
+<li><a href="https://www.nav.no/grunnbelopet">NAV: G from 1 May 2026</a></li>
+<li><a href="https://www.norges-bank.no/en/topics/statistics/norwegian-government-securities/generiske-statsrenter/">Norges Bank: 10-year government yield, 15 December 2026</a></li>
+<li><a href="https://www.gjensidige.no/godtforberedt/okonomi/dette-ma-du-vite-om-fripoliser">Gjensidige: what the fripolise amount in Norsk Pensjon means</a></li></ul></details>
+</section>
+
+<script id="engine">
+const KP={M:[.189948,.003564,2.671548,-.17248,.001485],F:[.067109,.002446,1.287968,-.10109,.000814]},NM=1224;
+function mu(s,x,t){const[a,b,d,e,f]=KP[s];return(a+b*10**(.051*x))/1000*(1+Math.min(d+e*x+f*x*x,0)/100)**(t-2013)}
+function survive(s,age,yr){const S=[1];for(let i=1;i<NM;i++){const v=(i-1)/12+1/24;S.push(age+i/12>=120?0:S[i-1]*Math.exp(-mu(s,age+v,yr+v)/12))}return S}
+const clip=v=>Math.max(0,Math.min(1,v)),paid=(age,i,a,z)=>Math.max(0,clip((age+(i+1)/12-a)*12)-clip((age+(i+1)/12-z)*12));
+function annuity(S,age,a,z,r){let t=0;for(let i=0;i<NM;i++)if(S[i])t+=S[i]*paid(age,i,a,z)*(1+r)**(-i/12);return t/12}
+function folk(q,L,g){if(q.basis==='own')return q.own*g/q.G;const old=Math.max(0,Math.min(40,1967-Math.round(q.yr-q.age))),c=(.45*old+.42*(40-old))/40,w=L/g,pi=Math.min(w,6)+Math.max(0,Math.min(w,12)-6)/3-1;return g*(q.gp+c*Math.max(0,Math.round(pi*100+1e-7)/100))}
+function active(q,S,gw,gg){const n=q.svc+q.ret-q.age,TN=Math.min(q.N,Math.round(n))/q.N,K=Math.max(1,Math.ceil(+(q.ret-q.age).toFixed(6)));
+ const A1=annuity(S,q.age,q.ret,120,q.r1),A2=annuity(S,q.age,q.ret,120,q.r2),AM=annuity(S,q.age,q.ret,120,q.mkt),rows=[];
+ for(let k=0;k<K;k++){const wage=q.wage*(1+gw)**k,g=q.G*(1+gg)**k,ft=folk(q,wage,g),full=Math.max(0,q.tgt*Math.min(wage,12*g)-ft)*TN,s0=(q.svc+k)/n,s1=Math.min(1,(q.svc+k+1)/n),d=S[12*k]*(1+q.r2)**-k,a=A2/d;
+  const acc=full*(s1-s0)*a,lift=k?(full-rows[k-1].full)*s0*a:0;rows.push({k,wage,g,ft,full,acc,lift,tot:acc+lift,end:full*s1,d})}
+ const l=rows[K-1],earned=rows[0].full*q.svc/n,f=l.full-earned;
+ return{rows,last:l,full:l.full,earned,vE:earned*A1,vF:f*A2,vT:earned*A1+f*A2,mE:earned*AM,mF:f*AM,mT:l.full*AM,first:rows[0].tot,sum:rows.reduce((t,r)=>t+r.tot,0),pv:rows.reduce((t,r)=>t+r.tot*r.d,0)}}
+</script>
+<script id="reader">
+// Recognises each export by its structure. National ID and account numbers are never read.
+const num=v=>v==null||v===''||!isFinite(+v)?null:+v,arr=v=>Array.isArray(v)?v:[],amt=v=>num(v&&typeof v==='object'?v.beloep:v);
+function kind(j){if(Array.isArray(j))return j[0]&&'alderNaa'in j[0]?'eiendeler':null;if(!j||typeof j!=='object')return null;if(Array.isArray(j.avtaler))return'norskPensjon';if(j.visningsdata)return'skattemelding';if('kjoenn'in j||'aarFoedt'in j)return'egneData';return null}
+function extract(fs,yr){const v={},src={},found=[],notes=[],pols=[],put=(k,x,s)=>{if(x!=null&&!(k in v)){v[k]=x;src[k]=s}},add=(what,val,file,use)=>found.push([what,val,file,use]);
+ const e=fs.egneData,n=fs.norskPensjon,t=fs.skattemelding,p=fs.eiendeler,kr=x=>'NOK '+Math.round(x).toLocaleString('en-US');const wages=[];
+ if(e){const g=String(e.kjoenn||'').toUpperCase()[0];if(g==='M')put('sex','M','egneData');else if(g==='K'||g==='F')put('sex','F','egneData');
+  put('age',num(e.alder),'egneData, whole years');if(num(e.aarFoedt)){put('age',yr-e.aarFoedt,'birth year in egneData');if(Math.abs(yr-e.aarFoedt-v.age)>1)notes.push('The age in egneData does not match the birth year. Check the age field.')}}
+ if(p&&p[0])put('age',num(p[0].alderNaa),'eiendeler, whole years');
+ if(v.sex)add('Sex',v.sex==='M'?'Male':'Female','egneData','Used');if(v.age!=null)add('Age',v.age+' years',src.age.split(',')[0],'Used');
+ if(t){let w=0;const vd=t.visningsdata;for(const a of arr(vd.arbeidsgiver))for(const b of arr(a.samledeYtelserFraArbeidsgiverPerBehandlingsart))if(b.behandlingsart==='LONN')w+=amt(b.beloep)||0;
+  if(w){wages.push(w);put('wage',w,'skattemelding, income year '+(vd.inntektsaar||'unknown'));add('Wage, '+(vd.inntektsaar||''),kr(w),'skattemelding','Used for the active DB right')}
+  let c=0;for(const a of arr(vd.pensjonspremieIArbeidsforhold))c+=amt(a.fradragForPensjonspremieTilPensjonsordningIArbeidsforholdFradragsberettigetBeloep)||0;if(c)add('Own pension contribution, '+(vd.inntektsaar||''),kr(c),'skattemelding','Shown only')}
+ const ew=e&&num(e.inntekt?.pensjonsgivendeInntekt?.beloep),pw=p&&p[0]&&num(p[0].loenn);if(ew){wages.push(ew);put('wage',ew,'egneData')}if(pw){wages.push(pw);put('wage',pw,'eiendeler')}
+ if(wages.some(w=>Math.abs(w-wages[0])>1))notes.push('The files show different wages: '+[...new Set(wages)].map(kr).join(', ')+'. The first one is used.');
+ if(n){for(const a of n.avtaler){const ty=a.produkttype?.produkttypeNavn||'',all=ty+' '+(a.produktbetegnelse||''),name=[a.pensjonsleverandor,a.arbeidsgiver].filter(Boolean).join(', ')||'Unnamed policy',y=num(a.aarligUtbetaling);
+   const per=arr(a.detaljer).filter(d=>/utbetalingsperiode/i.test(d.tittel||'')).map(d=>String(d.verdi)),saldo=arr(a.detaljer).find(d=>/saldo/i.test(d.tittel||''));
+   if(/fripolise/i.test(all)&&!/investeringsvalg/i.test(all)&&y&&!a.engangsutbetaling){const m=(per[0]||'').match(/(\d+)\s*år\s*-\s*(\d+)\s*år/);if(per.length>1)notes.push(name+' has several payout periods. Only the first is valued.');
+     pols.push({name,y,a:num(a.startalder)??67,z:m?+m[2]:120,r:.03,res:null,on:true,src:'norskPensjon'});add('Fripolise: '+name,kr(y)+' a year from '+a.startalder,'norskPensjon','Valued')}
+   else{const db=/ytelse/i.test(ty);add((ty||'Agreement')+': '+name,(saldo?.verdi?saldo.verdi+' balance':'')+(saldo&&y?', ':'')+(y?kr(y)+' a year from '+a.startalder:''),'norskPensjon',db?'Compare with the active DB result':/investeringsvalg/i.test(all)?'Not valued: no guaranteed return':'Not valued: the balance is its value');if(db)notes.push('Norsk Pensjon lists a DB agreement with '+name+(y?' paying '+kr(y)+' a year':'')+'. Compare it with the active DB result here.')}}
+  for(const a of arr(n.epkAvtaler)){const y=num(a.aarligUtbetaling);add('Egen pensjonskonto: '+[a.pensjonsleverandor,a.arbeidsgiver].filter(Boolean).join(', '),[a.naavarendeSaldo&&String(a.naavarendeSaldo)+' balance',y&&kr(y)+' a year from '+a.startalder].filter(Boolean).join(', '),'norskPensjon','Not valued: defined contribution, no guarantee')}
+  for(const a of[...arr(n.offtpNiva1Avtaler),...arr(n.offtpNiva2Avtaler),...(n.offtpNiva3Avtale?[n.offtpNiva3Avtale]:[])])add('Public sector pension: '+(a.pensjonsleverandor||''),'No amount given','norskPensjon','Not valued: public schemes follow other rules');
+  for(const a of arr(n.uforepensjonAvtaler))add('Disability cover: '+(a.pensjonsleverandor||''),String(a.arligUtbetaling||'No amount given'),'norskPensjon','Not valued: not a retirement pension');
+  if(!pols.length)notes.unshift('The norskPensjon file lists no fripoliser, so there is nothing to value in that section. Its other agreements are listed under Found in your files.');
+  const late=[...new Set(pols.map(x=>x.a).filter(a=>a!==67))];if(late.length)notes.push('Fripolise amounts are stated for payout from age '+late.join(', ')+', not 67. If you change the payout age, enter the insurer\'s amount for that age too.');
+  if(pols.length)notes.push('The files give no guaranteed return for the fripoliser. 3% is an assumption.');
+  const fy=num(n.folketrygd?.aarligUtbetaling);if(fy){put('own',fy,'norskPensjon, drawn from age '+n.folketrygd.startalder);add('Folketrygd forecast',kr(fy)+' a year from '+n.folketrygd.startalder,'norskPensjon','Optional deduction for the active DB right')}
+  for(const a of arr(n.livsforsikringAvtaler))add('Life insurance: '+(a.pensjonsleverandor||''),'No amount given','norskPensjon','Not valued')}
+ if(p){const f=p.find(r=>num(r['utbetaling']?.bundetSparingFolketrygdUtbetaling)>0);if(f)add('Folketrygd in the asset projection',kr(f.utbetaling.bundetSparingFolketrygdUtbetaling)+' a year from '+f.alderNaa,'eiendeler','Shown only')}
+ if(e){const gar=e.bundetSparing?.garantert||{},ik=e.bundetSparing?.ikkeGarantert||{},dc=arr(ik.naavaerendeJobbPrivat),db=arr(gar.naavaerendeJobbPrivat);
+  for(const d of dc)add('Current job, defined contribution: '+(d.visningsnavn||''),kr(num(d.naavaerendeSaldo)||0)+(d.avtaltAarligInnskudd?', '+kr(d.avtaltAarligInnskudd)+' paid in a year':''),'egneData','Not valued: the balance is its value');
+  if(!db.length&&dc.length)notes.unshift('Your file shows a defined contribution pension in the current job and no active DB right. The active DB right is unticked. Tick it only for a what-if.');
+  if(db.length)notes.unshift('Your file lists a DB pension in the current job, but not service to date or target percentage. Enter those from the scheme rules.');
+  if(arr(gar.tidligereJobbPrivat).length&&!pols.length)notes.push('egneData lists guaranteed pensions from earlier jobs. Load the norskPensjon file to value them.');
+  const of=gar.sluttLoennTidligereJobbOffentlig;if(of)add('Earlier public sector pension',of.foer2020?.tjenestetid?(+of.foer2020.tjenestetid).toFixed(1)+' years\' service before 2020':'Registered','egneData','Not valued: public schemes follow other rules')}
+ if(pols.length&&!('age'in v))notes.unshift('Your files give no age, so the example age is in use. The fripolise values depend heavily on age: enter the policyholder\'s age.');
+ return{v,src,found,notes,pols,whatif:!!(e&&!arr(e.bundetSparing?.garantert?.naavaerendeJobbPrivat).length&&arr(e.bundetSparing?.ikkeGarantert?.naavaerendeJobbPrivat).length)}}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),kr=x=>Math.round(x).toLocaleString('en-US').replace('-0','0'),pc=(x,d=1)=>(x*100).toFixed(d)+'%';
+const now=new Date,today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+// key, group, label, type, default, hint, min, max
+const F=[['sex',0,'Sex','sel','M','',[['M','Male'],['F','Female']]],['age',0,'Age today','n',55,'Decimals allowed, such as 40.5.',18,110],['date',0,'Valuation date','date',today,'Opens on today\'s date.'],['mkt',0,'Market rate for comparison','p',.0408,'Norges Bank 10-year yield, 15 December 2026.',0,.15],
+['wage',1,'Yearly pensionable wage','k',800000,'Wage above 12 G is ignored.',1,1e9],['svc',1,'DB membership to date','n',20,'',0,60],['ret',1,'Age at first DB payout','n',67,'',50,75],['N',1,'Service for full pension','n',30,'The law allows 30 to 40 years.',30,40],['tgt',1,'Target pension incl. folketrygd','p',.66,'Percent of wage, from the scheme rules.',0,1],
+['basis',1,'Folketrygd deduction','sel','formula','The standard formula is the industry rule, not a NAV forecast.',[['formula','Standard formula'],['own','Amount below']]],['own',1,'Folketrygd amount, if chosen','k',400000,'Yearly, at today\'s wage level. Rises with G.',0,1e8],['gp',1,'Basic pension in the formula','sel','0.75','From the scheme rules.',[['0.75','0.75 G'],['1','1.00 G']]],['G',1,'Folketrygd base amount (G)','k',136549,'From 1 May 2026.',1,1e7],
+['r1',1,'Guaranteed return, earned pension','p',.03,'Ask the insurer.',0,.15],['r2',1,'Guaranteed return, new contributions','p',.02,'2% has applied to new accruals since 2015.',0,.15],['gw',1,'Yearly wage growth','p',.04,'NRS guidance, September 2026.',0,.15],['gg',1,'Yearly G growth','p',.0375,'NRS rate for folketrygd being earned.',0,.15]];
+const unit={k:'NOK',p:'%',n:''},base=Object.fromEntries(F.map(f=>[f[0],f[4]])),EX=[{name:'Example policy',y:100000,a:67,z:120,r:.03,res:null,on:true,src:'example'}];
+let st={edit:{},data:null,files:{},pols:structuredClone(EX),on:true,ptr:70},bad={},R=null;
+const val=k=>k in st.edit?st.edit[k]:st.fb&&k in st.fb?st.fb[k]:st.data&&k in st.data.v?st.data.v[k]:base[k];
+const show=(t,v)=>v==null?'':t==='k'?kr(v):t==='p'?String(+(v*100).toFixed(4)):String(v);
+function parse(t,s){s=String(s).replace(/[\s\u00a0\u202f%]|NOK|kr/gi,'');if(s==='')return NaN;if(t==='k'&&/^\d{1,3}([.,]\d{3})+$/.test(s))s=s.replace(/[.,]/g,'');else if(t==='k'&&/^\d{1,3}(,\d{3})+\.\d+$/.test(s))s=s.replace(/,/g,'');s=s.replace(',','.');return/^\d*\.?\d+$|^\d+\.$/.test(s)?+s/(t==='p'?100:1):NaN}
+for(const g of[0,1])$('g'+g).innerHTML=F.filter(f=>f[1]===g).map(([k,,l,t,,h,o])=>`<div class="f"><label for="i-${k}">${l}</label><div class="u">${t==='sel'?`<select id="i-${k}">${o.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>`:`<input id="i-${k}" ${t==='date'?'type="date"':'inputmode="decimal" autocomplete="off"'} aria-describedby="s-${k}">`}${unit[t]?`<i>${unit[t]}</i>`:k==='svc'||k==='N'?'<i>years</i>':''}</div><span class="tag" id="s-${k}"></span><small id="h-${k}">${h}</small></div>`).join('');
+function fill(){for(const[k,,,t]of F){const e=$('i-'+k);e.value=t==='sel'||t==='date'?val(k):show(t,val(k))}$('on').checked=st.on;bad={};polsUI()}
+function polsUI(){$('pols').innerHTML=st.pols.map((p,i)=>`<div class="pol"><div class="n"><input type="checkbox" id="p${i}-on" data-p="${i}" data-k="on" ${p.on?'checked':''}><label for="p${i}-on">${esc(p.name)}<span class="tag ${p.src==='norskPensjon'?'file-v':''}">${p.src==='norskPensjon'?'From norskPensjon':p.src==='example'?'Example':'Added by you'}</span></label></div>${[['y','Yearly pension, NOK','k'],['a','First payout age','n'],['z','Last payout age','n'],['r','Guaranteed return, %','p'],['res','Reserve on statement','k']].map(([k,l,t])=>`<div><label for="p${i}-${k}">${l}</label><input id="p${i}-${k}" data-p="${i}" data-k="${k}" data-t="${t}" inputmode="decimal" autocomplete="off" value="${esc(show(t,p[k]))}" ${k==='res'?'placeholder="Optional, at valuation date"':''}></div>`).join('')}<button type="button" data-del="${i}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join('')||'<p>No policies. Add one below.</p>'}
+function tags(){for(const[k]of F){const e=$('s-'+k),m=k in st.edit,b=!!st.fb&&k in st.fb,f=st.data&&k in st.data.v;e.className='tag'+(m?' mine':b||f?' file-v':'');e.textContent=m?'Changed by you':b?'From Formuesbilde':f?'From '+st.data.src[k]:k==='date'?'Today':st.data?'Assumed: not in your files':'Assumed'}
+ const j=val('age')-val('svc');$('h-svc').textContent=isFinite(j)?`Implies joining at age ${+j.toFixed(1)}.`:'';}
+function inputs(){const q=Object.fromEntries(F.map(([k])=>[k,val(k)]));q.gp=+q.gp;q.yr=+String(q.date).slice(0,4);return q}
+let dbErr=0;function problems(q){const o=[],o1=[];for(const[k,g,l,t,,,lo,hi]of F)if((g===0||st.on)&&t!=='sel'){const b=bad[k]||(t==='date'?!(q.yr>=2013&&q.yr<2100):!(q[k]>=lo&&q[k]<=hi));$('i-'+k).setAttribute('aria-invalid',!!b);if(b)(g?o1:o).push(l+(t==='date'?': enter a valid date.':`: enter a value from ${t==='p'?lo*100:kr(lo)} to ${t==='p'?hi*100+'%':kr(hi)}.`))}
+ st.pols.forEach((p,i)=>{for(const k of['y','a','z','r','res']){const b=bad['p'+i+k]||p.on&&(k==='r'?!(p.r>=0&&p.r<=.15):k==='a'?!(p.a>=18&&p.a<=110):k==='z'?!(p.z>p.a&&p.z>q.age&&p.z<=120):k==='y'&&!(p.y>=0));$('p'+i+'-'+k)?.setAttribute('aria-invalid',!!b);if(b)o.push(`${p.name}: check ${({y:'yearly pension',a:'first payout age',z:'last payout age (up to 120)',r:'guaranteed return (0 to 15%)',res:'reserve'})[k]}.`)}});
+ if(st.on&&!o1.length){if(q.age>=q.ret)o1.push('Active DB: age at first payout must be above today\'s age, or untick the active DB right. Fripoliser are still valued.');else if(q.svc>q.age-13)o1.push('DB membership is too long for this age.')}dbErr=o1.length;return o.concat(o1)}
+const tb=(h,rows,c='')=>`<table class="${c}"><thead><tr>${h.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr${r.sum?' class="sum"':''}>${r.map((x,i)=>`<td${c?` data-l="${h[i]}"`:''}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`,sum=r=>Object.assign(r,{sum:1});
+function run(){tags();const q=inputs(),er=problems(q);$('msg').innerHTML=(st.msg||(st.data?[]:[['Showing example values until you load files.']])).map(m=>`<p${m[1]?' class="err"':''}>${esc(m[0])}</p>`).join('')+er.map(x=>`<p class="err">${esc(x)}</p>`).join('');
+ const ns=[...(st.data?.notes||[])];if(st.data&&st.on){if('wage'in st.data.v&&!('wage'in st.edit)&&/income year/.test(st.data.src.wage))ns.push(`The wage is from ${st.data.src.wage.replace('skattemelding, ','')}. Enter today's wage if it has changed.`);if(!('svc'in st.edit))ns.push(`DB membership of ${val('svc')} years is an assumption and drives the earned amount. Service already paid out as a fripolise must not be counted again.`)}
+ $('notes').hidden=!ns.length;$('notes').querySelector('ul').innerHTML=ns.map(x=>`<li>${esc(x)}</li>`).join('');$('found').hidden=!st.data;if(st.data)$('t5').innerHTML=tb(['Item','Value','File','Use'],st.data.found.map(r=>r.map(esc)),'stack');
+ $('act').hidden=!st.on||!!dbErr;if(er.length>dbErr){R=null;$('read').innerHTML='<div><span>Values today</span><b>–</b><span>Correct the fields listed above.</span></div>';$('ch').innerHTML='';$('at').textContent='';for(const i of[0,1,2,3,4])$('t'+i).innerHTML='';return}
+ const S=survive(q.sex,q.age,q.yr),P=st.pols.filter(p=>p.on),v=P.map(p=>({p,g:p.y*annuity(S,q.age,p.a,p.z,p.r),m:p.y*annuity(S,q.age,p.a,p.z,q.mkt)})),tg=v.reduce((t,x)=>t+x.g,0),tm=v.reduce((t,x)=>t+x.m,0),H=st.on&&!dbErr&&active(q,S,0,0),D=st.on&&!dbErr&&active(q,S,q.gw,q.gg);R={q,S,P,v,tg,tm,H,D};
+ const wi=st.data?.whatif?'What-if DB':'Active DB';$('read').innerHTML=`<div><span>Fripoliser, at guaranteed return</span><b>${kr(tg)}</b><span class="mute">NOK. At the market rate: ${kr(tm)}</span></div>`+(D?`<div><span>${wi}, earned to date</span><b>${kr(D.vE)}</b><span class="mute">NOK. At the market rate: ${kr(D.mE)}</span></div><div><span>${wi}, if they stay to ${q.ret}</span><b>${kr(D.vT)}</b><span class="mute">NOK, with wage and G growing. At the market rate: ${kr(D.mT)}</span></div>`:'');
+ const gap=v.some(x=>x.p.res!=null);
+ $('t0').innerHTML=tb(['Policy','Yearly pension','Paid from','At guaranteed return','At market rate',...(gap?['Less statement reserve']:[])],[...v.map(x=>[esc(x.p.name),kr(x.p.y),x.p.a+(x.p.z<120?' to '+x.p.z:', for life'),kr(x.g)+` <span class="mute">(${pc(x.p.r,2)})</span>`,kr(x.m),...(gap?[x.p.res!=null?kr(x.g-x.p.res):'–']:[])]),sum(['Total, NOK',kr(P.reduce((t,p)=>t+p.y,0)),'',kr(tg),kr(tm),...(gap?['']:[])])]);
+ const rs=[0,.01,.02,.03,.04,.05];$('t1').innerHTML=tb(['Rate',...rs.map(r=>pc(r,0))],[['Total, NOK',...rs.map(r=>kr(P.reduce((t,p)=>t+p.y*annuity(S,q.age,p.a,p.z,r),0)))]]);
+ if(D){const w=(l,f,s)=>{const r=[l,f(H),f(D)];return s?sum(r):r},k=f=>x=>kr(f(x));
+ $('t2').innerHTML=tb(['NOK','Today\'s wage held',`Wage +${pc(q.gw,2)}, G +${pc(q.gg,2)}`],[w('Wage in the last year',k(x=>x.last.wage)),w('Folketrygd deducted, yearly',k(x=>x.last.ft)),w('Full pension from the scheme, yearly',k(x=>x.full)),w('Earned to date, yearly',k(x=>x.earned)),w('Value earned to date',k(x=>x.vE),1),w('Value still to be earned',k(x=>x.vF)),w('Total if they stay',k(x=>x.vT),1),w('Earned to date, market rate',k(x=>x.mE)),w('Total if they stay, market rate',k(x=>x.mT)),w('First yearly contribution',x=>kr(x.first)+` <span class="mute">(${pc(x.first/x.rows[0].wage)} of wage)</span>`),w('Last yearly contribution',x=>kr(x.last.tot)+` <span class="mute">(${pc(x.last.tot/x.last.wage)} of wage)</span>`),w('Sum of contributions',k(x=>x.sum)),w('Present value of contributions',k(x=>x.pv))]);
+ const gs=[-.02,-.01,0,.01,.02].map(d=>q.gw+d).filter(g=>g>=0);$('t3').innerHTML=tb(['Yearly wage growth','Full pension at payout, yearly','Total value today'],gs.map(g=>{const a=active(q,S,g,q.gg),r=[pc(g,2),kr(a.full),kr(a.vT)];return Math.abs(g-q.gw)<1e-9?sum(r):r}));
+ $('t4').innerHTML=tb(['Age','Wage','Folketrygd','Full pension','This year\'s accrual','Lifting earlier accruals','Contribution','Contribution, wage held'],D.rows.map((r,i)=>[+(q.age+r.k).toFixed(1),kr(r.wage),kr(r.ft),kr(r.full),kr(r.acc),kr(r.lift),kr(r.tot),kr(H.rows[i].tot)]))}
+ embed();
+ $('kn').textContent=`Mortality per 1,000, calendar year ${q.yr}.`;const ag=[];for(let a=20;a<=110;a+=5)ag.push(a);$('t6').innerHTML=tb(['Age','Men','Women'],ag.map(a=>[a,(mu('M',a,q.yr)*1000).toFixed(2),(mu('F',a,q.yr)*1000).toFixed(2)]));
+ const r=$('ptr');r.min=Math.floor(q.age);r.max=Math.max(105,Math.floor(q.age)+5);st.ptr=Math.max(+r.min,Math.min(+r.max,st.ptr));r.value=st.ptr;draw()}
+function dbSeries(){if(!R||!R.D)return null;const{q,S,D}=R,n=q.svc+q.ret-q.age,K=D.rows.length,out=[];
+ const ann=(m0,r)=>{let t=0;for(let i=m0;i<NM;i++)if(S[i])t+=S[i]/S[m0]*paid(q.age,i,q.ret,120)*(1+r)**(-(i-m0)/12);return t/12};
+ for(let A=Math.ceil(q.age-1e-9);A<=110;A++){const t=A-q.age,m0=Math.round(t*12);if(m0>=NM||!S[m0])break;const k=Math.floor(t+1e-9),acc=k<K?D.rows[k].full*(q.svc+k)/n:D.full,x=Math.max(0,acc-D.earned);out.push([A,D.earned*ann(m0,q.r1)+x*ann(m0,q.r2)])}
+ return out}
+function embed(){if(!EMB)return;$('emb').hidden=false;const ok=R&&R.D;$('embT').textContent=ok?`Adds the active DB right to bundet sparing: NOK ${kr(R.D.vE)} today (earned to date), growing with future accruals while employed and falling as it pays out. Uses the "wage and G growing" column.`:(st.fbdc&&!st.on?'Formuesbilde shows a defined contribution pension in the current job, so the active DB right starts unticked. ':'')+'No active DB right is ticked, so nothing will be added. Sending removes any DB value already in Formuesbilde.';$('send').textContent=ok?'Add to bundet sparing':'Send: no active DB right'}
+function yearAt(a){const{q,S,P,D}=R,o={live:0,f:0,e:0,x:0,wf:0,we:0,wx:0};const s=Math.max(0,Math.round((a-q.age)*12));o.live=S[s]||0;for(let i=s;i<Math.min(s+12,NM);i++){const f=P.reduce((t,p)=>t+p.y*paid(q.age,i,p.a,p.z),0)/12,h=D?paid(q.age,i,q.ret,120)/12:0,e=h*(D?.earned||0),x=h*((D?.full||0)-(D?.earned||0));o.f+=f;o.e+=e;o.x+=x;o.wf+=f*S[i];o.we+=e*S[i];o.wx+=x*S[i]}return o}
+function draw(){if(!R)return;const el=$('ch'),W=el.clientWidth,Ht=270,lo=+$('ptr').min,hi=+$('ptr').max,n=hi-lo+1,l=10,bw=(W-2*l)/n,B=Ht-30,top=68,d=[];for(let a=lo;a<=hi;a++)d.push(yearAt(a));const mx=Math.max(1,...d.map(o=>o.wf+o.we+Math.max(0,o.wx))),h=v=>Math.max(0,v)/mx*(B-top);let s='';
+ d.forEach((o,i)=>{let y=B;const x=l+i*bw;for(const[v,c]of[[o.wf,'var(--ink)'],[o.we,'var(--hot)'],[o.wx,'var(--pale)']]){const z=h(v);if(z>.3){y-=z;s+=`<rect x="${x+.5}" y="${y}" width="${Math.max(1,bw-1.5)}" height="${z}" fill="${c}"/>`}}
+  const a=lo+i;s+=`<path d="M${x+bw/2} ${B}v${a%10?a%5?4:7:11}" stroke="var(--ink)"/>`;if(a%10===0)s+=`<text x="${x+bw/2}" y="${B+26}" text-anchor="middle">${a}</text>`});
+ const px=l+(st.ptr-lo+.5)*bw;s+=`<path d="M${l} ${B}H${W-l}" stroke="var(--ink)" stroke-width="2"/><path d="M${px} ${top-12}V${B+10}" stroke="var(--hotink)" stroke-width="2"/><path d="M${px-7} ${top-22}h14l-7 11z" fill="var(--hot)"/>`;
+ s+=`<text x="${l}" y="14">Expected pension per year of age, weighted by the chance of being alive</text>`;const it=[['Fripoliser','var(--ink)'],...(R.D?[['DB earned','var(--hot)'],['DB still to earn','var(--pale)']]:[])];let kx=l;for(const[t,c]of it){if(W>420||it.length)s+=`<rect x="${kx}" y="${W<460?40:24}" width="11" height="11" fill="${c}" ${W<460?'visibility="hidden"':''}/><text x="${kx+16}" y="34" ${W<460?'visibility="hidden"':''}>${t}</text>`;kx+=t.length*7.2+36}
+ if(W<460)s=s.replace('Expected pension per year of age, weighted by the chance of being alive','Expected pension by age');el.innerHTML=s;
+ const o=yearAt(st.ptr),c=[];if(R.P.length)c.push(`fripoliser ${kr(o.f)}`);if(R.D)c.push(`active DB ${kr(o.e+o.x)}, of which ${kr(o.e)} is earned`);$('at').textContent=`Age ${st.ptr}: ${pc(o.live)} chance of being alive. Pension that year if alive, in NOK: ${c.join('; ')||'none'}.`}
+const EMB=window.parent!==window;
+addEventListener('message',e=>{if(e.source!==window.parent||!e.data||e.data.type!=='formuesbilde-init')return;const d=e.data,fb={};if(isFinite(d.age)&&d.age>=18)fb.age=+d.age;if(isFinite(d.wage)&&d.wage>0)fb.wage=+d.wage;if(d.dc&&!st.fb)st.on=false;st.fbdc=!!d.dc;st.fb=fb;fill();run()});
+$('send').onclick=()=>{const ser=dbSeries();window.parent.postMessage({type:'fripolise-db',series:ser,today:ser?R.D.vE:0,full:ser?R.D.full:0,ret:R?.q.ret,whatif:!!st.data?.whatif},'*')};
+if(EMB)window.parent.postMessage({type:'fripolise-ready'},'*');
+const ro=new ResizeObserver(draw);ro.observe($('ch'));
+$('ptr').addEventListener('input',e=>{st.ptr=+e.target.value;draw()});$('ch').addEventListener('pointermove',e=>{if(!R)return;const b=$('ch').getBoundingClientRect(),r=$('ptr'),n=r.max-r.min+1;st.ptr=Math.max(+r.min,Math.min(+r.max,+r.min+Math.floor((e.clientX-b.left-10)/((b.width-20)/n))));r.value=st.ptr;draw()});
+$('inp').addEventListener('input',e=>{const t=e.target,d=t.dataset;if(d.p!=null){const p=st.pols[d.p];if(d.k==='on')p.on=t.checked;else{const id='p'+d.p+d.k;if(d.k==='res'&&!t.value.trim()){p.res=null;delete bad[id]}else{const x=parse(d.t,t.value);if(isNaN(x))bad[id]=1;else{delete bad[id];p[d.k]=x}}}}
+ else if(t.id==='on')st.on=t.checked;else{const k=t.id.slice(2),f=F.find(x=>x[0]===k);if(!f)return;if(f[3]==='sel'||f[3]==='date')st.edit[k]=t.value;else{const x=parse(f[3],t.value);if(isNaN(x))bad[k]=1;else{delete bad[k];st.edit[k]=x}}if(k==='own'&&!bad.own&&val('basis')!=='own'){st.edit.basis='own';$('i-basis').value='own'}}run()});
+$('inp').addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.t==='k'&&!bad['p'+d.p+d.k])t.value=show('k',st.pols[d.p][d.k]);const f=F.find(x=>'i-'+x[0]===t.id);if(f&&f[3]==='k'&&!bad[f[0]])t.value=show('k',val(f[0]))});
+$('pols').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!=null){st.pols.splice(i,1);for(const k in bad)if(/^p\d/.test(k))delete bad[k];polsUI();run()}});
+$('add').onclick=()=>{st.pols.push({name:'Policy '+(st.pols.length+1),y:50000,a:67,z:120,r:.03,res:null,on:true,src:'mine'});polsUI();run();$('p'+(st.pols.length-1)+'-y').select()};
+const load=()=>{st.data=extract(st.files,now.getFullYear());if(st.data.whatif)st.on=false;if(st.files.norskPensjon)st.pols=structuredClone(st.data.pols);else st.pols=st.pols.filter(p=>p.src!=='example')};
+$('reset').onclick=()=>{st.edit={};st.on=true;if(st.data)load();else st.pols=structuredClone(EX);fill();run()};
+async function take(list){const ok=[],msg=[];for(const f of list){try{const j=JSON.parse((await f.text()).replace(/^\uFEFF/,'')),k=kind(j);if(!k){msg.push([`${f.name}: not a file type this page knows.`,1]);continue}st.files[k]=j;ok.push(k)}catch{msg.push([`${f.name}: could not be read as JSON.`,1])}}
+ if(ok.length){const had=st.pols.filter(p=>p.src==='mine');load();if(ok.includes('norskPensjon'))st.pols.push(...had);const miss=['norskPensjon','egneData','skattemelding','eiendeler'].filter(k=>!st.files[k]);msg.unshift([`Loaded: ${Object.keys(st.files).join(', ')}.`+(miss.length?` Not loaded: ${miss.join(', ')}.`:'')]);fill()}st.msg=msg;run()}
+$('files').onchange=e=>{take([...e.target.files]);e.target.value=''};
+for(const t of['dragover','drop','dragleave'])addEventListener(t,e=>{if(t!=='dragleave')e.preventDefault();$('drop').classList.toggle('over',t==='dragover');if(t==='drop'&&e.dataTransfer.files.length)take([...e.dataTransfer.files])});
+$('copy').onclick=async()=>{const b=$('copy');let t='';if(R){const{q,v,tg,tm,H,D}=R;t=[['Fripolise and DB calculator',q.date],['Sex',q.sex==='M'?'Male':'Female'],['Age',q.age],['Market rate',pc(q.mkt,2)],[],['Policy','Yearly pension','First payout age','Guaranteed return','Value at guaranteed return','Value at market rate'],...v.map(x=>[x.p.name,kr(x.p.y),x.p.a,pc(x.p.r,2),kr(x.g),kr(x.m)]),['Total','','','',kr(tg),kr(tm)],...(D?[[],['Active DB: wage',kr(q.wage)],['Membership, years',q.svc],['Target',pc(q.tgt)],['','Wage held','Growing'],['Earned to date',kr(H.vE),kr(D.vE)],['Total if they stay',kr(H.vT),kr(D.vT)],['First contribution',kr(H.first),kr(D.first)],['Last contribution',kr(H.last.tot),kr(D.last.tot)]]:[])].map(r=>r.join('\t')).join('\n')}
+ try{if(!t)throw 0;await navigator.clipboard.writeText(t);b.textContent='Copied'}catch{b.textContent=t?'Copy was blocked':'Fix inputs first'}setTimeout(()=>b.textContent='Copy results',2000)};
+const start=d=>{if(d&&d.pols){const{files,...rest}=d;st={...st,...rest,files:files||{}}}fill();run()},hot=window.claude?.hot;
+hot?.snapshot?.(()=>({...st}));hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body></html>
